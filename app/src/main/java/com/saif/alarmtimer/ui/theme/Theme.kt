@@ -1,4 +1,4 @@
-package com.saif.alarmtimer.ui.theme
+﻿package com.saif.alarmtimer.ui.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,10 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.saif.alarmtimer.R
 import com.saif.alarmtimer.data.ThemeMode
 
 data class ThemeVisualSpec(
@@ -103,23 +105,29 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp)
 )
 
+private val AppFont = FontFamily(
+    Font(R.font.ibm_plex_sans_arabic_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic_bold, FontWeight.Bold)
+)
+
 private val AppTypography = Typography().let { base ->
     Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        displayMedium = base.displayMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        displaySmall = base.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
-        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold),
-        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold),
-        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.SansSerif),
-        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.SansSerif),
-        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.SansSerif),
-        labelLarge = base.labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold),
-        labelMedium = base.labelMedium.copy(fontFamily = FontFamily.SansSerif),
-        labelSmall = base.labelSmall.copy(fontFamily = FontFamily.SansSerif)
+        displayLarge = base.displayLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        displayMedium = base.displayMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        displaySmall = base.displaySmall.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        headlineLarge = base.headlineLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        headlineMedium = base.headlineMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        headlineSmall = base.headlineSmall.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+        titleMedium = base.titleMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
+        titleSmall = base.titleSmall.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.copy(fontFamily = AppFont),
+        bodyMedium = base.bodyMedium.copy(fontFamily = AppFont),
+        bodySmall = base.bodySmall.copy(fontFamily = AppFont),
+        labelLarge = base.labelLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.SemiBold),
+        labelMedium = base.labelMedium.copy(fontFamily = AppFont),
+        labelSmall = base.labelSmall.copy(fontFamily = AppFont)
     )
 }
 

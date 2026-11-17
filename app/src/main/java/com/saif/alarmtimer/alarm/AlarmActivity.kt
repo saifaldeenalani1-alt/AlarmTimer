@@ -1,4 +1,4 @@
-package com.saif.alarmtimer.alarm
+﻿package com.saif.alarmtimer.alarm
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -256,6 +257,7 @@ private fun AlarmRingContent(
                     color = Color.White,
                     fontSize = 72.sp,
                     fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                     textAlign = TextAlign.Center
                 )
                 if (suffix != null) {

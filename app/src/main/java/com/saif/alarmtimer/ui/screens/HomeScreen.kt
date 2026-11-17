@@ -1,4 +1,4 @@
-package com.saif.alarmtimer.ui.screens
+﻿package com.saif.alarmtimer.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -136,6 +137,7 @@ fun HomeScreen(data: AppData) {
                             color = onHero,
                             fontSize = 60.sp,
                             fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                             textAlign = TextAlign.Center
                         )
                         TimeUtils.clockSuffix(
