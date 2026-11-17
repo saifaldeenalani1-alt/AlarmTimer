@@ -665,10 +665,10 @@ fun SettingsScreen(
                                     append(rule.packageName)
                                 }
                                 if (rule.keywords.isNotEmpty()) {
-                                    if (isNotEmpty()) append(" â€¢ ")
+                                    if (isNotEmpty()) append(" • ")
                                     append(rule.keywords.joinToString(", "))
                                 }
-                                if (isNotEmpty()) append(" â€¢ ")
+                                if (isNotEmpty()) append(" • ")
                                 append(
                                     stringResource(
                                         R.string.auto_timer_duration_short,

@@ -1,7 +1,11 @@
 package com.saif.alarmtimer.timer
 
+import android.app.AlarmManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
@@ -60,12 +64,34 @@ class NotificationTriggerService : NotificationListenerService() {
                 return@launch
             }
 
-            TimerService.start(
-                context = applicationContext,
-                mode = TimerMode.COUNTDOWN,
-                totalMs = match.durationMs
-            )
+            launchTimer(applicationContext, TimerMode.COUNTDOWN, match.durationMs)
         }
+    }
+
+    /**
+     * Starts the overlay timer, falling back to the alarm manager when the system
+     * refuses a foreground-service start from this background context (Android 12+).
+     */
+    private fun launchTimer(context: Context, mode: TimerMode, totalMs: Long) {
+        runCatching { TimerService.start(context, mode, totalMs) }
+            .onFailure {
+                val intent = Intent(context, TimerService::class.java)
+                    .setAction(TimerService.ACTION_START)
+                    .putExtra(TimerService.EXTRA_MODE, mode.name)
+                    .putExtra(TimerService.EXTRA_TOTAL, totalMs)
+                val pendingIntent = PendingIntent.getService(
+                    context,
+                    TimerService.START_REQUEST_CODE,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    SystemClock.elapsedRealtime() + 60_000L,
+                    pendingIntent
+                )
+            }
     }
 
     override fun onDestroy() {

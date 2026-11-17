@@ -213,8 +213,10 @@ class TimerService : Service() {
         const val ACTION_TOGGLE = "com.saif.alarmtimer.action.TIMER_TOGGLE"
         const val ACTION_STOP = "com.saif.alarmtimer.action.TIMER_STOP"
 
-        private const val EXTRA_MODE = "extra_timer_mode"
-        private const val EXTRA_TOTAL = "extra_timer_total"
+        const val EXTRA_MODE = "extra_timer_mode"
+        const val EXTRA_TOTAL = "extra_timer_total"
+
+        const val START_REQUEST_CODE = 4101
 
         fun start(context: Context, mode: TimerMode, totalMs: Long) {
             val intent = Intent(context, TimerService::class.java)
