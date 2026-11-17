@@ -92,7 +92,7 @@ android {
         abortOnError = true
         // These are "a newer version exists" notices, not defects. Upgrades are
         // pinned to the Kotlin 2.0.21 toolchain and reviewed by hand.
-        disable += "GradleDependency"
+        disable += listOf("GradleDependency", "AndroidGradlePluginVersion")
     }
 }
 

@@ -1,4 +1,4 @@
-package com.saif.alarmtimer.ui.screens
+﻿package com.saif.alarmtimer.ui.screens
 
 import android.app.Activity
 import android.content.Intent
@@ -79,6 +79,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.saif.alarmtimer.R
@@ -205,7 +206,7 @@ fun AlarmsScreen(
                         onGrant = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                    .setData(Uri.parse("package:${context.packageName}"))
+                                    .setData("package:${context.packageName}".toUri())
                                 runCatching { context.startActivity(intent) }
                             }
                         }
@@ -318,7 +319,7 @@ fun AlarmsScreen(
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                .setData(Uri.parse("package:${context.packageName}"))
+                                .setData("package:${context.packageName}".toUri())
                             runCatching { context.startActivity(intent) }
                         }
                         showExactDialog = false
@@ -674,10 +675,10 @@ private fun AlarmEditorSheet(
     }
 
     val toneTitle = remember(toneUri) {
-        when (toneUri) {
+        when (val current = toneUri) {
             null -> context.getString(R.string.default_tone)
             else -> runCatching {
-                RingtoneManager.getRingtone(context, Uri.parse(toneUri))?.getTitle(context)
+                RingtoneManager.getRingtone(context, current.toUri())?.getTitle(context)
             }.getOrNull() ?: context.getString(R.string.alarm_sound)
         }
     }
@@ -692,7 +693,7 @@ private fun AlarmEditorSheet(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             )
             toneUri?.let {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it))
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, it.toUri())
             }
         }
         runCatching { tonePicker.launch(intent) }

@@ -1,7 +1,6 @@
-package com.saif.alarmtimer.ui.screens
+﻿package com.saif.alarmtimer.ui.screens
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
@@ -70,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -379,7 +379,7 @@ fun TimerScreen(
                     TextButton(
                         onClick = {
                             val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                                .setData(Uri.parse("package:${context.packageName}"))
+                                .setData("package:${context.packageName}".toUri())
                             runCatching { context.startActivity(intent) }
                         }
                     ) {
@@ -418,7 +418,7 @@ fun TimerScreen(
                 TextButton(
                     onClick = {
                         val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                            .setData(Uri.parse("package:${context.packageName}"))
+                            .setData("package:${context.packageName}".toUri())
                         runCatching { context.startActivity(intent) }
                         showOverlayDialog = false
                     }

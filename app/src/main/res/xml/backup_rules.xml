@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <!-- snooze_state.xml is deliberately excluded: a restored snooze would ring
+         for an alarm that no longer exists on the new device. -->
     <include domain="file" path="datastore/" />
     <include domain="sharedpref" path="app_prefs.xml" />
     <include domain="sharedpref" path="bedtime_state.xml" />

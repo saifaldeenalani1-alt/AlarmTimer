@@ -1,10 +1,9 @@
-package com.saif.alarmtimer.ui.screens
+﻿package com.saif.alarmtimer.ui.screens
 
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -81,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -558,7 +558,7 @@ fun SettingsScreen(
                     TextButton(
                         onClick = {
                             val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                                .setData(Uri.parse("package:${context.packageName}"))
+                                .setData("package:${context.packageName}".toUri())
                             runCatching { context.startActivity(intent) }
                         }
                     ) {
@@ -665,10 +665,10 @@ fun SettingsScreen(
                                     append(rule.packageName)
                                 }
                                 if (rule.keywords.isNotEmpty()) {
-                                    if (isNotEmpty()) append(" • ")
+                                    if (isNotEmpty()) append(" â€¢ ")
                                     append(rule.keywords.joinToString(", "))
                                 }
-                                if (isNotEmpty()) append(" • ")
+                                if (isNotEmpty()) append(" â€¢ ")
                                 append(
                                     stringResource(
                                         R.string.auto_timer_duration_short,
@@ -760,7 +760,7 @@ fun SettingsScreen(
                     onAction = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                .setData(Uri.parse("package:${context.packageName}"))
+                                .setData("package:${context.packageName}".toUri())
                             runCatching { context.startActivity(intent) }
                         }
                     }
@@ -788,7 +788,7 @@ fun SettingsScreen(
                     onAction = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                                .setData(Uri.parse("package:${context.packageName}"))
+                                .setData("package:${context.packageName}".toUri())
                             runCatching { context.startActivity(intent) }
                         }
                     }

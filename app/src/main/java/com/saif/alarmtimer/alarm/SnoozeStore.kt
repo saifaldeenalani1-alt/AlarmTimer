@@ -1,6 +1,7 @@
 package com.saif.alarmtimer.alarm
 
 import android.content.Context
+import androidx.core.content.edit
 import com.saif.alarmtimer.data.Alarm
 import kotlinx.serialization.json.Json
 
@@ -21,14 +22,14 @@ object SnoozeStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun save(context: Context, alarm: Alarm, triggerAt: Long) {
-        prefs(context).edit()
-            .putString(KEY_ALARM, json.encodeToString(Alarm.serializer(), alarm))
-            .putLong(KEY_TRIGGER, triggerAt)
-            .apply()
+        prefs(context).edit {
+            putString(KEY_ALARM, json.encodeToString(Alarm.serializer(), alarm))
+            putLong(KEY_TRIGGER, triggerAt)
+        }
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().clear().apply()
+        prefs(context).edit { clear() }
     }
 
     fun clear(context: Context, alarmId: String) {

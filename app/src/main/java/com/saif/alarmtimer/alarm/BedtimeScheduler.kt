@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.content.edit
 import com.saif.alarmtimer.data.BedtimeSettings
 import com.saif.alarmtimer.util.BedtimeWindow
 import java.time.LocalTime
@@ -47,10 +48,10 @@ class BedtimeScheduler(private val context: Context) {
         if (!hasPolicyAccess()) return
         val current = notificationManager?.currentInterruptionFilter ?: return
         if (!preferences.contains(KEY_PREVIOUS_FILTER)) {
-            preferences.edit()
-                .putInt(KEY_PREVIOUS_FILTER, current)
-                .putInt(KEY_APPLIED_FILTER, NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                .apply()
+            preferences.edit {
+                putInt(KEY_PREVIOUS_FILTER, current)
+                putInt(KEY_APPLIED_FILTER, NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+            }
         }
         if (current != NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
             runCatching {
@@ -67,7 +68,10 @@ class BedtimeScheduler(private val context: Context) {
         if (notificationManager?.currentInterruptionFilter == applied) {
             runCatching { notificationManager?.setInterruptionFilter(previous) }
         }
-        preferences.edit().remove(KEY_PREVIOUS_FILTER).remove(KEY_APPLIED_FILTER).apply()
+        preferences.edit {
+            remove(KEY_PREVIOUS_FILTER)
+            remove(KEY_APPLIED_FILTER)
+        }
     }
 
     private fun schedule(action: String, requestCode: Int, triggerAt: Long) {

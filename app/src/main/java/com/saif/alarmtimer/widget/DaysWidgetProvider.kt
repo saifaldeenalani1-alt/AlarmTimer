@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import androidx.core.content.edit
 import com.saif.alarmtimer.AlarmApp
 import com.saif.alarmtimer.MainActivity
 import com.saif.alarmtimer.R
@@ -64,10 +65,9 @@ class DaysWidgetProvider : AppWidgetProvider() {
                 .getString(selectionKey(widgetId), AUTO_MONTH) ?: AUTO_MONTH
 
         fun saveSelection(context: Context, widgetId: Int, selection: String) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putString(selectionKey(widgetId), selection)
-                .apply()
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                putString(selectionKey(widgetId), selection)
+            }
         }
 
         fun updateAll(context: Context) {
