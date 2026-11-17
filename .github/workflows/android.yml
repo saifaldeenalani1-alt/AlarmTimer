@@ -27,6 +27,9 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
 
+      - name: Compile instrumentation tests
+        run: ./gradlew :app:assembleDebugAndroidTest --console=plain
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
 
