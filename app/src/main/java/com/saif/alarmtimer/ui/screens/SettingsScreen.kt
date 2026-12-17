@@ -153,8 +153,6 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
     var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
-    var showUpdateSourceDialog by remember { mutableStateOf(false) }
-    var updateSourceText by remember { mutableStateOf(AppUpdater.getUpdateSource(context)) }
 
     fun updateBedtime(transform: (BedtimeSettings) -> BedtimeSettings) {
         scope.launch {
@@ -791,8 +789,8 @@ fun SettingsScreen(
                                         snackbar("أنت تستخدم أحدث إصدار بالفعل")
                                     }
                                     UpdateCheckResult.NotConfigured -> {
-                                        updateStatusMessage = "لم يتم تعيين مصدر التحديثات بعد"
-                                        showUpdateSourceDialog = true
+                                        updateStatusMessage = "خدمة التحديثات غير مفعّلة في هذا البناء"
+                                        snackbar("خدمة التحديثات غير مفعّلة")
                                     }
                                     is UpdateCheckResult.Error -> {
                                         updateStatusMessage = "تعذر التحقق: ${res.message}"
@@ -816,31 +814,6 @@ fun SettingsScreen(
                         }
                         Text("تحقق الآن", maxLines = 1)
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            updateSourceText = AppUpdater.getUpdateSource(context)
-                            showUpdateSourceDialog = true
-                        }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "مصدر التحديثات: ${AppUpdater.getUpdateSource(context).ifBlank { "غير محدد" }}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "تعديل",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }
@@ -1007,46 +980,6 @@ fun SettingsScreen(
             info = info,
             showSkipOption = false,
             onDismiss = { manualUpdateInfo = null }
-        )
-    }
-
-    if (showUpdateSourceDialog) {
-        AlertDialog(
-            onDismissRequest = { showUpdateSourceDialog = false },
-            title = { Text("مصدر تحديثات التطبيق", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "أدخل مستودع GitHub بصيغة owner/repo (مثال: saif/AlarmTimer) أو رابط ملف update.json المباشر:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = updateSourceText,
-                        onValueChange = { updateSourceText = it },
-                        label = { Text("owner/repo أو رابط JSON") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        AppUpdater.setCustomUpdateSource(context, updateSourceText)
-                        updateStatusMessage = null
-                        showUpdateSourceDialog = false
-                        snackbar("تم حفظ مصدر التحديثات")
-                    }
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUpdateSourceDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
         )
     }
 }

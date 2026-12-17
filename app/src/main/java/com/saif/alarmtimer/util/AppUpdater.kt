@@ -37,7 +37,6 @@ object AppUpdater {
     private const val KEY_AUTO_CHECK = "auto_check_enabled"
     private const val KEY_LAST_CHECK_MS = "last_auto_check_ms"
     private const val KEY_SKIPPED_VERSION = "skipped_version"
-    private const val KEY_CUSTOM_SOURCE = "custom_update_source"
     private const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
     private fun prefs(context: Context) =
@@ -50,15 +49,7 @@ object AppUpdater {
         prefs(context).edit().putBoolean(KEY_AUTO_CHECK, enabled).apply()
     }
 
-    fun getUpdateSource(context: Context): String {
-        val custom = prefs(context).getString(KEY_CUSTOM_SOURCE, "")?.trim().orEmpty()
-        if (custom.isNotBlank()) return custom
-        return BuildConfig.UPDATE_SOURCE.trim()
-    }
-
-    fun setCustomUpdateSource(context: Context, source: String) {
-        prefs(context).edit().putString(KEY_CUSTOM_SOURCE, source.trim()).apply()
-    }
+    fun getUpdateSource(): String = BuildConfig.UPDATE_SOURCE.trim()
 
     fun getSkippedVersion(context: Context): String =
         prefs(context).getString(KEY_SKIPPED_VERSION, "").orEmpty()
@@ -69,7 +60,7 @@ object AppUpdater {
 
     fun shouldRunAutoCheck(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
         if (!isAutoCheckEnabled(context)) return false
-        if (getUpdateSource(context).isBlank()) return false
+        if (getUpdateSource().isBlank()) return false
         val last = prefs(context).getLong(KEY_LAST_CHECK_MS, 0L)
         return (nowMs - last) >= AUTO_CHECK_INTERVAL_MS
     }
@@ -82,7 +73,7 @@ object AppUpdater {
         context: Context,
         manual: Boolean
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val source = getUpdateSource(context)
+        val source = getUpdateSource()
         if (source.isBlank()) return@withContext UpdateCheckResult.NotConfigured
 
         val apiUrl = resolveEndpointUrl(source)
