@@ -14,6 +14,7 @@ import com.saif.alarmtimer.alarm.AlarmScheduler
 import com.saif.alarmtimer.alarm.BedtimeScheduler
 import com.saif.alarmtimer.data.AppData
 import com.saif.alarmtimer.data.ThemeMode
+import com.saif.alarmtimer.timer.NotificationTriggerService
 import com.saif.alarmtimer.ui.AppRoot
 import com.saif.alarmtimer.ui.theme.AlarmTimerTheme
 import com.saif.alarmtimer.widget.DaysWidgetProvider
@@ -27,12 +28,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         DaysWidgetProvider.updateAll(this)
+        NotificationTriggerService.ensureBound(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val openTab = intent.getIntExtra("open_tab", 0).coerceIn(0, 5)
         setContent {
             val data by repository.data.collectAsStateWithLifecycle(initialValue = AppData())
             val darkTheme = when (data.settings.themeMode) {
@@ -46,7 +49,7 @@ class MainActivity : AppCompatActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
             AlarmTimerTheme(themeMode = data.settings.themeMode) {
-                AppRoot(repository = repository, data = data)
+                AppRoot(repository = repository, data = data, initialTab = openTab)
             }
         }
 
@@ -58,6 +61,9 @@ class MainActivity : AppCompatActivity() {
                     val current = repository.current()
                     AlarmScheduler(applicationContext).rescheduleAll(current.alarms)
                     BedtimeScheduler(applicationContext).reschedule(current.settings.bedtime)
+                    if ((current.settings.floatingClock.enabled || current.settings.clock.floatingClock) && android.provider.Settings.canDrawOverlays(applicationContext)) {
+                        com.saif.alarmtimer.clock.FloatingClockService.start(applicationContext)
+                    }
                 }
             }
         }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.AlertDialog
@@ -87,6 +88,7 @@ import com.saif.alarmtimer.alarm.AlarmScheduler
 import com.saif.alarmtimer.data.Alarm
 import com.saif.alarmtimer.data.AppData
 import com.saif.alarmtimer.data.AppRepository
+import com.saif.alarmtimer.ui.components.AudioTrimmerDialog
 import com.saif.alarmtimer.util.TimeUtils
 import com.saif.alarmtimer.ui.theme.LocalThemeVisualSpec
 import com.saif.alarmtimer.ui.theme.appCardBorder
@@ -234,7 +236,11 @@ fun AlarmsScreen(
                             editing = alarm
                             showEditor = true
                         },
-                        onDelete = { deleteTarget = alarm }
+                        onDelete = {
+                            if (alarm.id != AppRepository.DEFAULT_SALAWAT_ALARM_ID) {
+                                deleteTarget = alarm
+                            }
+                        }
                     )
                 }
             }
@@ -564,12 +570,14 @@ private fun AlarmCard(
                 )
             }
             Switch(checked = alarm.enabled, onCheckedChange = onToggle)
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Rounded.DeleteOutline,
-                    contentDescription = stringResource(R.string.delete_alarm),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (alarm.id != AppRepository.DEFAULT_SALAWAT_ALARM_ID) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.delete_alarm),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -603,7 +611,7 @@ private fun repeatSummary(alarm: Alarm): String {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AlarmEditorSheet(
+internal fun AlarmEditorSheet(
     initial: Alarm?,
     weekendDays: Set<Int>,
     onDismiss: () -> Unit,
@@ -629,9 +637,14 @@ private fun AlarmEditorSheet(
     var toneUri by remember { mutableStateOf(initial?.toneUri) }
     var snoozeEnabled by remember { mutableStateOf(initial?.snoozeEnabled ?: true) }
     var snooze by remember { mutableIntStateOf(initial?.snoozeMinutes ?: 5) }
+    var ringDuration by remember { mutableIntStateOf(initial?.ringDurationMinutes ?: 10) }
+    var toneStartSeconds by remember { mutableIntStateOf(initial?.toneStartSeconds ?: 0) }
+    var toneEndSeconds by remember { mutableIntStateOf(initial?.toneEndSeconds ?: 0) }
+    var showTrimmerDialog by remember { mutableStateOf(false) }
     var mathChallenge by remember { mutableStateOf(initial?.mathChallenge ?: false) }
     var gradualVolume by remember { mutableStateOf(initial?.gradualVolume ?: true) }
     var loopTone by remember { mutableStateOf(initial?.loopTone ?: true) }
+    var respectSilentMode by remember { mutableStateOf(initial?.respectSilentMode ?: false) }
     var intervalMode by remember { mutableStateOf((initial?.intervalMinutes ?: 0) > 0) }
     var limitIntervalDays by remember {
         mutableStateOf((initial?.intervalMinutes ?: 0) > 0 && initial?.repeatDays?.isNotEmpty() == true)
@@ -677,9 +690,13 @@ private fun AlarmEditorSheet(
     val toneTitle = remember(toneUri) {
         when (val current = toneUri) {
             null -> context.getString(R.string.default_tone)
-            else -> runCatching {
-                RingtoneManager.getRingtone(context, current.toUri())?.getTitle(context)
-            }.getOrNull() ?: context.getString(R.string.alarm_sound)
+            else -> if (AppRepository.isSalawatToneUri(current)) {
+                "الصلاة على النبي ﷺ (نغمة مضمّنة)"
+            } else {
+                runCatching {
+                    RingtoneManager.getRingtone(context, current.toUri())?.getTitle(context)
+                }.getOrNull() ?: context.getString(R.string.alarm_sound)
+            }
         }
     }
 
@@ -910,6 +927,49 @@ private fun AlarmEditorSheet(
             }
 
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val hasCustomTrim = toneStartSeconds > 0 || toneEndSeconds > 0
+                val trimLabel = if (hasCustomTrim) {
+                    val startStr = "%02d:%02d".format(toneStartSeconds / 60, toneStartSeconds % 60)
+                    val endStr = if (toneEndSeconds > 0) {
+                        "%02d:%02d".format(toneEndSeconds / 60, toneEndSeconds % 60)
+                    } else "..."
+                    stringResource(R.string.trim_custom_badge, startStr, endStr)
+                } else {
+                    stringResource(R.string.trim_full_track)
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (hasCustomTrim) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                ) {
+                    Text(
+                        text = trimLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasCustomTrim) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                TextButton(onClick = { showTrimmerDialog = true }) {
+                    Icon(
+                        Icons.Rounded.ContentCut,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.trim_tone))
+                }
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -944,6 +1004,34 @@ private fun AlarmEditorSheet(
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ring_duration),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = stringResource(R.string.ring_duration_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1, 2, 5, 10, 15).forEach { minutes ->
+                    FilterChip(
+                        selected = ringDuration == minutes,
+                        onClick = { ringDuration = minutes },
+                        label = { Text(stringResource(R.string.minutes_short, minutes)) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             AlarmOptionRow(
                 title = stringResource(R.string.math_challenge),
                 description = stringResource(R.string.math_challenge_desc),
@@ -961,6 +1049,12 @@ private fun AlarmEditorSheet(
                 description = stringResource(R.string.play_tone_once_desc),
                 checked = !loopTone,
                 onCheckedChange = { loopTone = !it }
+            )
+            AlarmOptionRow(
+                title = stringResource(R.string.respect_silent_mode),
+                description = stringResource(R.string.respect_silent_mode_desc),
+                checked = respectSilentMode,
+                onCheckedChange = { respectSilentMode = it }
             )
             }
 
@@ -997,9 +1091,13 @@ private fun AlarmEditorSheet(
                             toneUri = toneUri,
                             snoozeEnabled = snoozeEnabled,
                             snoozeMinutes = snooze,
+                            ringDurationMinutes = ringDuration,
+                            toneStartSeconds = toneStartSeconds,
+                            toneEndSeconds = toneEndSeconds,
                             mathChallenge = mathChallenge,
                             gradualVolume = gradualVolume,
-                            loopTone = loopTone
+                            loopTone = loopTone,
+                            respectSilentMode = respectSilentMode
                         )
                     )
                     scope.launch { sheetState.hide() }
@@ -1031,6 +1129,18 @@ private fun AlarmEditorSheet(
                         selected = toneUri == null,
                         onClick = {
                             toneUri = null
+                            toneStartSeconds = 0
+                            toneEndSeconds = 0
+                            showToneDialog = false
+                        }
+                    )
+                    ToneOption(
+                        label = "الصلاة على النبي ﷺ (نغمة مضمّنة)",
+                        selected = AppRepository.isSalawatToneUri(toneUri),
+                        onClick = {
+                            toneUri = AppRepository.defaultSalawatToneUri(context)
+                            toneStartSeconds = 0
+                            toneEndSeconds = 0
                             showToneDialog = false
                         }
                     )
@@ -1093,6 +1203,20 @@ private fun AlarmEditorSheet(
                 TextButton(onClick = { showEndTimePicker = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
+            }
+        )
+    }
+
+    if (showTrimmerDialog) {
+        AudioTrimmerDialog(
+            toneUri = toneUri,
+            initialStartSeconds = toneStartSeconds,
+            initialEndSeconds = toneEndSeconds,
+            onDismiss = { showTrimmerDialog = false },
+            onSave = { startSec, endSec ->
+                toneStartSeconds = startSec
+                toneEndSeconds = endSec
+                showTrimmerDialog = false
             }
         )
     }

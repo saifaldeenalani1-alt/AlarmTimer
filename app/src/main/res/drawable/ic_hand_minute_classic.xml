@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Classic Minute Hand -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#C5A059"
+        android:strokeWidth="1"
+        android:pathData="M98,100 L98,34 L100,22 L102,34 L102,100 L101.5,118 L98.5,118 Z" />
+    <path
+        android:fillColor="#C5A059"
+        android:pathData="M100,100m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#1C1D24"
+        android:pathData="M100,100m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>

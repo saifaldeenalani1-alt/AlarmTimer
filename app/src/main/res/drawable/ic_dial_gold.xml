@@ -1,0 +1,42 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Deep Onyx Dial -->
+    <path
+        android:fillColor="#111113"
+        android:pathData="M100,100m-96,0a96,96 0,1 1,192 0a96,96 0,1 1,-192 0" />
+    <!-- Luxury Gold Outer Bezel -->
+    <path
+        android:strokeColor="#FFD700"
+        android:strokeWidth="2.5"
+        android:pathData="M100,100m-94,0a94,94 0,1 1,188 0a94,94 0,1 1,-188 0" />
+    <path
+        android:strokeColor="#554418"
+        android:strokeWidth="1"
+        android:pathData="M100,100m-84,0a84,84 0,1 1,168 0a84,84 0,1 1,-168 0" />
+
+    <!-- 12, 3, 6, 9 Gold Baton Indices -->
+    <path
+        android:strokeColor="#FFD700"
+        android:strokeWidth="4"
+        android:strokeLineCap="square"
+        android:pathData="M100,14 L100,30 M186,100 L170,100 M100,186 L100,170 M14,100 L30,100" />
+
+    <!-- 8 Other Gold Baton Indices -->
+    <path
+        android:strokeColor="#DFB738"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="square"
+        android:pathData="M143,26 L137,37 M174,57 L163,63 M174,143 L163,137 M143,174 L137,163 M57,174 L63,163 M26,143 L37,137 M26,57 L37,63 M57,26 L63,37" />
+
+    <!-- Center Gold Rose -->
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M100,100m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#111113"
+        android:pathData="M100,100m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>

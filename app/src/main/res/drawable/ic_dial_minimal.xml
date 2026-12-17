@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Minimalist Translucent Circle -->
+    <path
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M100,100m-94,0a94,94 0,1 1,188 0a94,94 0,1 1,-188 0" />
+
+    <!-- 12, 3, 6, 9 Minimal Lines -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M100,14 L100,24 M186,100 L176,100 M100,186 L100,176 M14,100 L24,100" />
+
+    <!-- Subtle Dot Hours -->
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M140,31m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M169,60m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M169,140m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M140,169m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M60,169m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M31,140m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M31,60m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0
+                          M60,31m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>

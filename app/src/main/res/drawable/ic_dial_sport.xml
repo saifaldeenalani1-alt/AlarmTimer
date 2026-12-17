@@ -1,0 +1,42 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Sport Matte Bezel -->
+    <path
+        android:fillColor="#15171C"
+        android:pathData="M100,100m-96,0a96,96 0,1 1,192 0a96,96 0,1 1,-192 0" />
+    <path
+        android:strokeColor="#303542"
+        android:strokeWidth="3"
+        android:pathData="M100,100m-94,0a94,94 0,1 1,188 0a94,94 0,1 1,-188 0" />
+
+    <!-- 12 o'clock Racing Red Triangle -->
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M95,12 L105,12 L100,22 Z" />
+
+    <!-- 3, 6, 9 Bold White Sports Marks -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M186,100 L170,100 M100,186 L100,170 M14,100 L30,100" />
+
+    <!-- Other Sports Markers with Orange Accents -->
+    <path
+        android:strokeColor="#FF6E40"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M143,26 L137,37 M174,57 L163,63 M174,143 L163,137 M143,174 L137,163 M57,174 L63,163 M26,143 L37,137 M26,57 L37,63 M57,26 L63,37" />
+
+    <!-- Center Hub -->
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M100,100m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#15171C"
+        android:pathData="M100,100m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>

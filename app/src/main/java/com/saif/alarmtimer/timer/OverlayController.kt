@@ -17,13 +17,17 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.saif.alarmtimer.data.OverlaySettings
+import com.saif.alarmtimer.data.PomodoroStage
+import com.saif.alarmtimer.data.TimerMode
 import com.saif.alarmtimer.util.TimeUtils
 import kotlin.math.abs
 
 class OverlayController(
     private val context: Context,
     private val onToggle: () -> Unit,
-    private val onStop: () -> Unit
+    private val onStop: () -> Unit,
+    private val onAlertTap: () -> Unit = onStop,
+    private val initialYOffsetDp: Int = 56
 ) {
 
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -31,9 +35,18 @@ class OverlayController(
 
     private var view: LinearLayout? = null
     private var timeView: TextView? = null
+    private var badgeView: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var currentSettings = OverlaySettings()
     private var paused = false
+    private var isAutoTimer = false
+    private var isAlerting = false
+    private var timerMode = TimerMode.COUNTDOWN
+    private var pomodoroStage = PomodoroStage.WORK
+    private var pomodoroCycle = 1
+    private var autoBadgeColor = 0xFF00E5FF.toInt()
+    private var isTaskTimer = false
+    private var taskBadgeColor = 0xFF3B82F6.toInt()
 
     private var initialX = 0
     private var initialY = 0
@@ -54,12 +67,30 @@ class OverlayController(
     fun show(settings: OverlaySettings, state: TimerEngine.State) {
         if (!canShow()) return
         currentSettings = settings
+        isAutoTimer = state.isAuto
+        isAlerting = state.isAlerting
+        timerMode = state.mode
+        pomodoroStage = state.pomodoroStage
+        pomodoroCycle = state.pomodoroCycle
+        autoBadgeColor = state.autoBadgeColor.toInt()
+
         if (view == null) {
             val container = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(context.dp(16), context.dp(8), context.dp(16), context.dp(8))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(context.dp(14), context.dp(7), context.dp(14), context.dp(7))
             }
+            val badge = TextView(context).apply {
+                textSize = (settings.fontSizeSp * 0.75f).coerceAtLeast(13f)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setPadding(0, 0, context.dp(6), 0)
+                visibility = View.GONE
+            }
+            container.addView(badge)
+            badgeView = badge
+
             val time = TextView(context).apply {
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 includeFontPadding = false
@@ -76,16 +107,19 @@ class OverlayController(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    (if (settings.showOnLockScreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0),
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = context.dp(24)
-                y = context.dp(160)
+                gravity = Gravity.TOP or Gravity.LEFT
+                x = context.dp(16)
+                y = context.dp(initialYOffsetDp)
             }
             params = layoutParams
             runCatching { windowManager.addView(container, layoutParams) }
-                .onFailure {
+                .onFailure { error ->
+                    android.util.Log.e("OverlayController", "Failed to add overlay view", error)
+                    AutoTimerLog.add(context, "Overlay error: ${error.javaClass.simpleName}")
                     view = null
                     timeView = null
                 }
@@ -100,26 +134,127 @@ class OverlayController(
         runCatching { windowManager.removeView(current) }
         view = null
         timeView = null
+        badgeView = null
         params = null
+        isAutoTimer = false
+        isAlerting = false
+        paused = false
+        timerMode = TimerMode.COUNTDOWN
     }
 
     fun applySettings(settings: OverlaySettings) {
         currentSettings = settings
+        badgeView?.textSize = (settings.fontSizeSp * 0.75f).coerceAtLeast(13f)
         val time = timeView ?: return
         time.textSize = settings.fontSizeSp
         time.setTextColor(settings.fontColor.toInt())
         applyBackground()
+        params?.let { p ->
+            val showOnLock = settings.showOnLockScreen
+            val hasFlag = (p.flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED) != 0
+            if (showOnLock != hasFlag) {
+                p.flags = if (showOnLock) {
+                    p.flags or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                } else {
+                    p.flags and WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED.inv()
+                }
+                view?.let { v -> runCatching { windowManager.updateViewLayout(v, p) } }
+            }
+        }
     }
 
     fun render(state: TimerEngine.State) {
+        val badge = badgeView
+        if (badge != null) {
+            val (badgeText, badgeColor, targetVis) = when {
+                state.isAlerting -> Triple("⏰", Color.WHITE, View.VISIBLE)
+                state.mode == TimerMode.POMODORO -> {
+                    val icon = when (state.pomodoroStage) {
+                        PomodoroStage.WORK -> "🍅 ${state.pomodoroCycle}"
+                        PomodoroStage.SHORT_BREAK -> "☕"
+                        PomodoroStage.LONG_BREAK -> "🌴"
+                    }
+                    val col = when (state.pomodoroStage) {
+                        PomodoroStage.WORK -> 0xFFFF5252.toInt()
+                        PomodoroStage.SHORT_BREAK -> 0xFF00E676.toInt()
+                        PomodoroStage.LONG_BREAK -> 0xFF448AFF.toInt()
+                    }
+                    Triple(icon, col, View.VISIBLE)
+                }
+                state.isAuto -> Triple(
+                    state.autoBadgeSymbol.ifBlank { "⚡" },
+                    state.autoBadgeColor.toInt(),
+                    View.VISIBLE
+                )
+                state.taskId != null -> Triple(
+                    state.taskIcon.ifBlank { "📚" },
+                    state.taskColor.toInt(),
+                    View.VISIBLE
+                )
+                else -> Triple("", Color.WHITE, View.GONE)
+            }
+
+            if (badge.text.toString() != badgeText) {
+                badge.text = badgeText
+            }
+            if (badge.currentTextColor != badgeColor) {
+                badge.setTextColor(badgeColor)
+            }
+            if (badge.visibility != targetVis) {
+                badge.visibility = targetVis
+            }
+        }
+
         val time = timeView ?: return
-        val formatted = TimeUtils.formatCompactDuration(state.displayMs)
+        val formatted = when {
+            state.isAlerting && state.mode == TimerMode.POMODORO -> "التالي ▸"
+            state.isAlerting -> "انتهى!"
+            else -> TimeUtils.formatCompactDuration(state.displayMs)
+        }
         if (time.text.toString() != formatted) {
             time.text = formatted
         }
+
         val isPaused = state.isActive && !state.running && !state.finished
+        var backgroundNeedsUpdate = false
         if (isPaused != paused) {
             paused = isPaused
+            backgroundNeedsUpdate = true
+        }
+        if (isAutoTimer != state.isAuto) {
+            isAutoTimer = state.isAuto
+            backgroundNeedsUpdate = true
+        }
+        if (isAlerting != state.isAlerting) {
+            isAlerting = state.isAlerting
+            backgroundNeedsUpdate = true
+        }
+        if (timerMode != state.mode) {
+            timerMode = state.mode
+            backgroundNeedsUpdate = true
+        }
+        if (pomodoroStage != state.pomodoroStage) {
+            pomodoroStage = state.pomodoroStage
+            backgroundNeedsUpdate = true
+        }
+        if (pomodoroCycle != state.pomodoroCycle) {
+            pomodoroCycle = state.pomodoroCycle
+            backgroundNeedsUpdate = true
+        }
+        val targetAutoColor = state.autoBadgeColor.toInt()
+        if (autoBadgeColor != targetAutoColor) {
+            autoBadgeColor = targetAutoColor
+            backgroundNeedsUpdate = true
+        }
+        val targetIsTask = state.taskId != null
+        val targetTaskColor = state.taskColor.toInt()
+        if (isTaskTimer != targetIsTask || taskBadgeColor != targetTaskColor) {
+            isTaskTimer = targetIsTask
+            taskBadgeColor = targetTaskColor
+            backgroundNeedsUpdate = true
+        }
+
+        if (backgroundNeedsUpdate) {
             applyBackground()
         }
     }
@@ -130,11 +265,40 @@ class OverlayController(
         val background = currentSettings.backgroundColor.toInt()
         container.background = GradientDrawable().apply {
             cornerRadius = context.dp(14).toFloat()
-            setColor(ColorUtils.setAlphaComponent(background, alpha))
-            if (paused) {
-                setStroke(context.dp(2), 0xFFFFB300.toInt())
-            } else {
-                setStroke(context.dp(1), ColorUtils.setAlphaComponent(Color.WHITE, 0x40))
+            when {
+                isAlerting -> {
+                    setColor(ColorUtils.setAlphaComponent(0xFFD32F2F.toInt(), 230))
+                    setStroke(context.dp(2), 0xFFFF5252.toInt())
+                }
+                timerMode == TimerMode.POMODORO -> {
+                    val stageColor = when (pomodoroStage) {
+                        PomodoroStage.WORK -> 0xFFFF5252.toInt()
+                        PomodoroStage.SHORT_BREAK -> 0xFF00E676.toInt()
+                        PomodoroStage.LONG_BREAK -> 0xFF448AFF.toInt()
+                    }
+                    val blendedBg = ColorUtils.blendARGB(background, stageColor, 0.22f)
+                    setColor(ColorUtils.setAlphaComponent(blendedBg, alpha))
+                    val strokeColor = if (paused) 0xFFFFB300.toInt() else stageColor
+                    setStroke(context.dp(2), strokeColor)
+                }
+                paused -> {
+                    setColor(ColorUtils.setAlphaComponent(background, alpha))
+                    setStroke(context.dp(2), 0xFFFFB300.toInt())
+                }
+                isAutoTimer -> {
+                    val blendedBg = ColorUtils.blendARGB(background, autoBadgeColor, 0.14f)
+                    setColor(ColorUtils.setAlphaComponent(blendedBg, alpha))
+                    setStroke(context.dp(2), autoBadgeColor)
+                }
+                isTaskTimer -> {
+                    val blendedBg = ColorUtils.blendARGB(background, taskBadgeColor, 0.16f)
+                    setColor(ColorUtils.setAlphaComponent(blendedBg, alpha))
+                    setStroke(context.dp(2), taskBadgeColor)
+                }
+                else -> {
+                    setColor(ColorUtils.setAlphaComponent(background, alpha))
+                    setStroke(context.dp(1), ColorUtils.setAlphaComponent(Color.WHITE, 0x40))
+                }
             }
         }
     }
@@ -172,7 +336,11 @@ class OverlayController(
                 handler.removeCallbacks(longPressAction)
                 if (!dragged && !longPressed && event.action == MotionEvent.ACTION_UP) {
                     touchView.performClick()
-                    onToggle()
+                    if (isAlerting) {
+                        onAlertTap()
+                    } else if (!isAutoTimer) {
+                        onToggle()
+                    }
                 }
                 true
             }

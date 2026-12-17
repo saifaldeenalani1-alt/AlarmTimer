@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Sport Minute Hand with Racing Orange Tip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#222630"
+        android:strokeWidth="1"
+        android:pathData="M97.5,100 L97.5,42 L102.5,42 L102.5,100 L101.5,116 L98.5,116 Z" />
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M97.5,42 L100,22 L102.5,42 Z" />
+    <path
+        android:fillColor="#222630"
+        android:pathData="M100,100m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M100,100m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0" />
+</vector>

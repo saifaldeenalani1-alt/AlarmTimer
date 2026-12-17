@@ -10,13 +10,19 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.saif.alarmtimer.MainActivity
 import com.saif.alarmtimer.R
 import com.saif.alarmtimer.alarm.AlarmActivity
 import com.saif.alarmtimer.alarm.AlarmIntents
 import com.saif.alarmtimer.alarm.AlarmService
+import com.saif.alarmtimer.clock.FloatingClockService
 import com.saif.alarmtimer.data.Alarm
 import com.saif.alarmtimer.timer.TimerService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 object Notifications {
 
@@ -27,6 +33,7 @@ object Notifications {
     const val CHANNEL_ALARM_QUIET = "alarm_quiet"
     const val CHANNEL_TIMER = "timer"
     const val CHANNEL_TIMER_SERVICE = "timer_service"
+    const val CHANNEL_UPDATES = "app_updates"
 
     private const val CHANNEL_ALARM_SERVICE_LEGACY = "alarm_service"
 
@@ -34,6 +41,7 @@ object Notifications {
     const val ID_ALARM_QUIET = 1002
     const val ID_TIMER_SERVICE = 2001
     const val ID_TIMER_FINISHED = 2002
+    const val ID_UPDATE_AVAILABLE = 3001
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -81,16 +89,32 @@ object Notifications {
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val updatesChannel = NotificationChannel(
+            CHANNEL_UPDATES,
+            "تحديثات التطبيق",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "إشعارات توفر إصدارات جديدة من التطبيق"
         }
 
         manager.createNotificationChannels(
-            listOf(alarmChannel, quietChannel, timerChannel, timerServiceChannel)
+            listOf(alarmChannel, quietChannel, timerChannel, timerServiceChannel, updatesChannel)
         )
         // Drop the pre-2.4.2 channel so no stale sound setting can ever ring again.
         runCatching { manager.deleteNotificationChannel(CHANNEL_ALARM_SERVICE_LEGACY) }
     }
 
-    fun notifyAlarmSuppressed(context: Context, alarm: Alarm) {
+    const val DEFAULT_AUTO_DISMISS_MS = 10_000L
+    const val TIMER_FINISHED_AUTO_DISMISS_MS = DEFAULT_AUTO_DISMISS_MS
+
+    fun notifyAlarmSuppressed(
+        context: Context,
+        alarm: Alarm,
+        autoDismissMs: Long = DEFAULT_AUTO_DISMISS_MS
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -108,11 +132,20 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
+            .setTimeoutAfter(autoDismissMs)
             .build()
         runCatching { manager.notify(ID_ALARM_QUIET, notification) }
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(autoDismissMs)
+            runCatching { manager.cancel(ID_ALARM_QUIET) }
+        }
     }
 
-    fun alarmServiceNotification(context: Context, alarm: Alarm): Notification {
+    fun alarmServiceNotification(
+        context: Context,
+        alarm: Alarm,
+        autoDismissMs: Long = DEFAULT_AUTO_DISMISS_MS
+    ): Notification {
         val contentIntent = PendingIntent.getActivity(
             context,
             alarm.id.hashCode(),
@@ -144,9 +177,9 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
+            .setAutoCancel(true)
             .setSilent(true)
+            .setTimeoutAfter(autoDismissMs)
             .setContentIntent(contentIntent)
             .apply {
                 if (alarm.intervalMinutes == 0) {
@@ -183,11 +216,93 @@ object Notifications {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(0, context.getString(R.string.stop), stopIntent)
             .build()
     }
 
-    fun timerFinishedNotification(context: Context): Notification {
+    fun floatingClockNotification(context: Context, text: String): Notification {
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            4301,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            context,
+            4302,
+            Intent(context, FloatingClockService::class.java).setAction(FloatingClockService.ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_TIMER_SERVICE)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setContentTitle(context.getString(R.string.floating_clock))
+            .setContentText(text)
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(0, context.getString(R.string.stop), stopIntent)
+            .build()
+    }
+
+    fun timerAlertNotification(
+        context: Context,
+        title: String = context.getString(R.string.timer_notification_title),
+        text: String = context.getString(R.string.timer_notification_text)
+    ): Notification {
+        val openIntent = PendingIntent.getActivity(
+            context,
+            4301,
+            Intent(context, MainActivity::class.java).apply {
+                putExtra("open_tab", 2)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getService(
+            context,
+            4302,
+            Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val fullScreenIntent = PendingIntent.getActivity(
+            context,
+            4303,
+            Intent(context, MainActivity::class.java).apply {
+                putExtra("open_tab", 2)
+                putExtra("timer_alert", true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(context, CHANNEL_TIMER)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openIntent)
+            .setFullScreenIntent(fullScreenIntent, true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .addAction(
+                R.drawable.ic_stat_alarm,
+                context.getString(R.string.timer_alert_stop),
+                stopIntent
+            )
+            .build()
+    }
+
+    fun timerFinishedNotification(
+        context: Context,
+        autoDismissMs: Long = DEFAULT_AUTO_DISMISS_MS
+    ): Notification {
         val contentIntent = PendingIntent.getActivity(
             context,
             4301,
@@ -202,6 +317,47 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setTimeoutAfter(autoDismissMs)
             .build()
+    }
+
+    fun postTimerFinished(context: Context, autoDismissMs: Long = TIMER_FINISHED_AUTO_DISMISS_MS) {
+        val notificationManager = NotificationManagerCompat.from(context)
+        if (!notificationManager.areNotificationsEnabled()) return
+        runCatching {
+            @Suppress("MissingPermission")
+            notificationManager.notify(ID_TIMER_FINISHED, timerFinishedNotification(context, autoDismissMs))
+        }
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(autoDismissMs)
+            runCatching {
+                notificationManager.cancel(ID_TIMER_FINISHED)
+            }
+        }
+    }
+
+    fun postUpdateAvailable(context: Context, versionName: String) {
+        val notificationManager = NotificationManagerCompat.from(context)
+        if (!notificationManager.areNotificationsEnabled()) return
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            4501,
+            Intent(context, MainActivity::class.java)
+                .putExtra("open_tab", 5)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setContentTitle("يتوفر تحديث جديد ($versionName)")
+            .setContentText("اضغط لفتح التطبيق وتنزيل الإصدار الأحدث")
+            .setContentIntent(contentIntent)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+        runCatching {
+            @Suppress("MissingPermission")
+            notificationManager.notify(ID_UPDATE_AVAILABLE, notification)
+        }
     }
 }

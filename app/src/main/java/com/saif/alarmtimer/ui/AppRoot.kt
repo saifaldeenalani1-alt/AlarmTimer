@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
@@ -46,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.saif.alarmtimer.R
@@ -65,20 +69,33 @@ import com.saif.alarmtimer.alarm.AlarmIntents
 import com.saif.alarmtimer.alarm.AlarmService
 import com.saif.alarmtimer.data.AppData
 import com.saif.alarmtimer.data.AppRepository
+import com.saif.alarmtimer.ui.components.AppPermissionsChecker
+import com.saif.alarmtimer.ui.components.PermissionsSetupDialog
+import com.saif.alarmtimer.ui.components.UpdateAvailableDialog
 import com.saif.alarmtimer.ui.screens.AlarmsScreen
 import com.saif.alarmtimer.ui.screens.DaysScreen
 import com.saif.alarmtimer.ui.screens.HomeScreen
 import com.saif.alarmtimer.ui.screens.SettingsScreen
+import com.saif.alarmtimer.ui.screens.TasksScreen
 import com.saif.alarmtimer.ui.screens.TimerScreen
+import com.saif.alarmtimer.ui.screens.WidgetStudioScreen
 import com.saif.alarmtimer.ui.theme.LocalThemeVisualSpec
+import com.saif.alarmtimer.util.AppUpdateInfo
+import com.saif.alarmtimer.util.AppUpdater
+import com.saif.alarmtimer.util.Notifications
+import com.saif.alarmtimer.util.UpdateCheckResult
+import com.saif.alarmtimer.widget.WidgetType
 import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot(
     repository: AppRepository,
-    data: AppData
+    data: AppData,
+    initialTab: Int = 0
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
+    var showWidgetStudio by rememberSaveable { mutableStateOf(false) }
+    var studioInitialType by rememberSaveable { mutableStateOf(WidgetType.CLOCK) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -98,12 +115,17 @@ fun AppRoot(
         }
     }
 
+    var showPermissionsOnboarding by rememberSaveable {
+        mutableStateOf(AppPermissionsChecker.shouldShowOnboarding(context))
+    }
+    var autoUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!showPermissionsOnboarding && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -112,12 +134,52 @@ fun AppRoot(
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        if (AppUpdater.shouldRunAutoCheck(context)) {
+            val res = AppUpdater.checkForUpdate(context, manual = false)
+            if (res is UpdateCheckResult.UpdateAvailable) {
+                if (AppUpdater.getSkippedVersion(context) != res.info.versionName) {
+                    Notifications.postUpdateAvailable(context, res.info.versionName)
+                    autoUpdateInfo = res.info
+                }
+            }
+        }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
+    autoUpdateInfo?.let { info ->
+        if (!showPermissionsOnboarding) {
+            UpdateAvailableDialog(
+                info = info,
+                showSkipOption = true,
+                onDismiss = { autoUpdateInfo = null },
+                onSkipVersion = {
+                    AppUpdater.setSkippedVersion(context, info.versionName)
+                    autoUpdateInfo = null
+                }
+            )
+        }
+    }
+
+    if (showPermissionsOnboarding) {
+        PermissionsSetupDialog(
+            onDismiss = {
+                AppPermissionsChecker.markOnboardingDone(context)
+                showPermissionsOnboarding = false
+            }
+        )
+    }
+
+    if (showWidgetStudio) {
+        BackHandler { showWidgetStudio = false }
+        WidgetStudioScreen(
+            data = data,
+            initialType = studioInitialType,
+            onBack = { showWidgetStudio = false }
+        )
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
             val navBg = LocalThemeVisualSpec.current.navBarContainer
             val onNav = LocalThemeVisualSpec.current.onNavBarContainer
             val itemColors = NavigationBarItemDefaults.colors(
@@ -136,35 +198,42 @@ fun AppRoot(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_home)) },
+                    label = { Text(stringResource(R.string.tab_home), fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     colors = itemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Rounded.Alarm, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_alarms)) },
+                    label = { Text(stringResource(R.string.tab_alarms), fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     colors = itemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Rounded.Timer, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_timer)) },
+                    label = { Text(stringResource(R.string.tab_timer), fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     colors = itemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_days)) },
+                    icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+                    label = { Text("المهام", fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     colors = itemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
                     onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_days), fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                    colors = itemColors
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 5,
+                    onClick = { selectedTab = 5 },
                     icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_settings)) },
+                    label = { Text(stringResource(R.string.tab_settings), fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     colors = itemColors
                 )
             }
@@ -242,14 +311,32 @@ fun AppRoot(
                     label = "tab_transition"
                 ) { tab ->
                     when (tab) {
-                        0 -> HomeScreen(data)
+                        0 -> HomeScreen(
+                            repository = repository,
+                            data = data,
+                            snackbar = snackbar,
+                            onOpenWidgetStudio = { type ->
+                                studioInitialType = type
+                                showWidgetStudio = true
+                            }
+                        )
                         1 -> AlarmsScreen(repository, data, snackbar, snackbarAction)
                         2 -> TimerScreen(repository, data, snackbar)
-                        3 -> DaysScreen(repository, data, snackbar)
-                        else -> SettingsScreen(repository, data, snackbar)
+                        3 -> TasksScreen(repository, data, snackbar)
+                        4 -> DaysScreen(repository, data, snackbar)
+                        else -> SettingsScreen(
+                            repository = repository,
+                            data = data,
+                            snackbar = snackbar,
+                            onOpenWidgetStudio = { type ->
+                                studioInitialType = type
+                                showWidgetStudio = true
+                            }
+                        )
                     }
                 }
             }
         }
     }
+}
 }

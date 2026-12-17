@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Sport Hour Arrow Hand -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#222630"
+        android:strokeWidth="1"
+        android:pathData="M96.5,100 L96.5,60 L93,60 L100,44 L107,60 L103.5,60 L103.5,100 L102,112 L98,112 Z" />
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M100,100m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Dial Background -->
+    <path
+        android:fillColor="#1C1D24"
+        android:pathData="M100,100m-96,0a96,96 0,1 1,192 0a96,96 0,1 1,-192 0" />
+    <!-- Outer Bezel -->
+    <path
+        android:strokeColor="#C5A059"
+        android:strokeWidth="3"
+        android:pathData="M100,100m-94,0a94,94 0,1 1,188 0a94,94 0,1 1,-188 0" />
+    <!-- Inner Ring -->
+    <path
+        android:strokeColor="#4A3F29"
+        android:strokeWidth="1"
+        android:pathData="M100,100m-80,0a80,80 0,1 1,160 0a80,80 0,1 1,-160 0" />
+
+    <!-- 12, 3, 6, 9 Major Markers -->
+    <path
+        android:strokeColor="#E6C566"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M100,14 L100,28 M186,100 L172,100 M100,186 L100,172 M14,100 L28,100" />
+
+    <!-- Other Hour Markers -->
+    <path
+        android:strokeColor="#C5A059"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M143,26 L137,37 M174,57 L163,63 M174,143 L163,137 M143,174 L137,163 M57,174 L63,163 M26,143 L37,137 M26,57 L37,63 M57,26 L63,37" />
+
+    <!-- Center Pivot Ring -->
+    <path
+        android:fillColor="#C5A059"
+        android:pathData="M100,100m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

@@ -23,32 +23,45 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +69,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -80,6 +94,7 @@ import com.saif.alarmtimer.data.TimerMode
 import com.saif.alarmtimer.timer.TimerEngine
 import com.saif.alarmtimer.timer.TimerService
 import com.saif.alarmtimer.ui.components.OverlayCustomizeDialog
+import com.saif.alarmtimer.ui.components.TimerAlertSettingsDialog
 import com.saif.alarmtimer.ui.theme.LocalThemeVisualSpec
 import com.saif.alarmtimer.ui.theme.appCardBorder
 import com.saif.alarmtimer.util.TimeUtils
@@ -96,9 +111,14 @@ fun TimerScreen(
     val scope = rememberCoroutineScope()
     val state by TimerEngine.state.collectAsStateWithLifecycle()
 
+    var selectedTimerTab by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf(TimerMode.COUNTDOWN) }
     LaunchedEffect(state.mode, state.isActive) {
-        if (!state.isActive) mode = state.mode
+        if (!state.isActive && state.mode != TimerMode.POMODORO) {
+            mode = state.mode
+        } else if (mode == TimerMode.POMODORO) {
+            mode = TimerMode.COUNTDOWN
+        }
     }
 
     var hours by rememberSaveable { mutableStateOf("0") }
@@ -106,6 +126,7 @@ fun TimerScreen(
     var seconds by rememberSaveable { mutableStateOf("0") }
 
     var showCustomize by remember { mutableStateOf(false) }
+    var showTimerAlertSettings by remember { mutableStateOf(false) }
     var showOverlayDialog by remember { mutableStateOf(false) }
     var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
@@ -142,36 +163,202 @@ fun TimerScreen(
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(18.dp))
 
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = mode == TimerMode.COUNTDOWN,
-                onClick = {
-                    if (!state.isActive) {
-                        mode = TimerMode.COUNTDOWN
-                        TimerEngine.setMode(TimerMode.COUNTDOWN)
-                    }
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                enabled = !state.isActive
+        // Alert Banner when timer alert is active
+        if (state.isAlerting) {
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFEF4444).copy(alpha = 0.15f)
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFEF4444))
             ) {
-                Text(stringResource(R.string.countdown))
-            }
-            SegmentedButton(
-                selected = mode == TimerMode.COUNT_UP,
-                onClick = {
-                    if (!state.isActive) {
-                        mode = TimerMode.COUNT_UP
-                        TimerEngine.setMode(TimerMode.COUNT_UP)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = state.alertTitle ?: stringResource(R.string.timer_notification_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEF4444)
+                            )
+                            Text(
+                                text = stringResource(R.string.timer_notification_text),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                enabled = !state.isActive
-            ) {
-                Text(stringResource(R.string.countup))
+
+                    Button(
+                        onClick = { TimerService.send(context, TimerService.ACTION_STOP) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(stringResource(R.string.timer_alert_stop), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        TabRow(
+            selectedTabIndex = selectedTimerTab,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            divider = {}
+        ) {
+            Tab(
+                selected = selectedTimerTab == 0,
+                onClick = { selectedTimerTab = 0 },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Timer,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (selectedTimerTab == 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.timer_tab_manual),
+                            fontWeight = if (selectedTimerTab == 0) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selectedTimerTab == 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            )
+            Tab(
+                selected = selectedTimerTab == 1,
+                onClick = { selectedTimerTab = 1 },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.HourglassTop,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (selectedTimerTab == 1) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.timer_tab_pomodoro),
+                            fontWeight = if (selectedTimerTab == 1) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selectedTimerTab == 1) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            )
+            Tab(
+                selected = selectedTimerTab == 2,
+                onClick = { selectedTimerTab = 2 },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (selectedTimerTab == 2) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.timer_tab_auto),
+                            fontWeight = if (selectedTimerTab == 2) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selectedTimerTab == 2) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        when (selectedTimerTab) {
+            1 -> {
+                PomodoroContent(
+                    repository = repository,
+                    data = data,
+                    state = state
+                )
+            }
+            2 -> {
+                AutoTimerContent(
+                    repository = repository,
+                    data = data,
+                    snackbar = snackbar
+                )
+            }
+            else -> {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                    selected = mode == TimerMode.COUNTDOWN,
+                    onClick = {
+                        if (!state.isActive) {
+                            mode = TimerMode.COUNTDOWN
+                            TimerEngine.setMode(TimerMode.COUNTDOWN)
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    enabled = !state.isActive
+                ) {
+                    Text(stringResource(R.string.countdown))
+                }
+                SegmentedButton(
+                    selected = mode == TimerMode.COUNT_UP,
+                    onClick = {
+                        if (!state.isActive) {
+                            mode = TimerMode.COUNT_UP
+                            TimerEngine.setMode(TimerMode.COUNT_UP)
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    enabled = !state.isActive
+                ) {
+                    Text(stringResource(R.string.countup))
+                }
+            }
 
         Spacer(Modifier.height(24.dp))
 
@@ -235,17 +422,90 @@ fun TimerScreen(
                         seconds = (totalSeconds % 60).toString()
                     }
                 )
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (data.settings.timerAlert.manualTimerAlertEnabled) {
+                                    Icons.Rounded.NotificationsActive
+                                } else {
+                                    Icons.Rounded.NotificationsOff
+                                },
+                                contentDescription = null,
+                                tint = if (data.settings.timerAlert.manualTimerAlertEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.timer_alert_toggle_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.timer_alert_toggle_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (data.settings.timerAlert.manualTimerAlertEnabled) {
+                            IconButton(
+                                onClick = { showTimerAlertSettings = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Tune,
+                                    contentDescription = stringResource(R.string.timer_alert_settings),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = data.settings.timerAlert.manualTimerAlertEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch {
+                                    repository.updateSettings {
+                                        it.copy(timerAlert = it.timerAlert.copy(manualTimerAlertEnabled = enabled))
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = {
-                    if (mode == TimerMode.COUNTDOWN && durationMs <= 0L) {
+                    val manualMode = if (mode == TimerMode.COUNT_UP) TimerMode.COUNT_UP else TimerMode.COUNTDOWN
+                    if (manualMode == TimerMode.COUNTDOWN && durationMs <= 0L) {
                         snackbar(context.getString(R.string.timer_zero))
                     } else {
                         TimerService.start(
-                            context,
-                            mode,
-                            if (mode == TimerMode.COUNTDOWN) durationMs else 0L
+                            context = context,
+                            mode = manualMode,
+                            totalMs = if (manualMode == TimerMode.COUNTDOWN) durationMs else 0L,
+                            alertEnabled = data.settings.timerAlert.manualTimerAlertEnabled,
+                            overlayEnabled = data.settings.overlay.enabled
                         )
                     }
                 },
@@ -387,13 +647,27 @@ fun TimerScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showCustomize = true }) {
-                        Text(stringResource(R.string.customize))
-                    }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { showCustomize = true }) {
+                    Text(stringResource(R.string.customize))
                 }
             }
         }
+        }
+        }
+    }
+
+    if (showTimerAlertSettings) {
+        TimerAlertSettingsDialog(
+            initial = data.settings.timerAlert,
+            onDismiss = { showTimerAlertSettings = false },
+            onSave = { updated ->
+                scope.launch {
+                    repository.updateSettings { it.copy(timerAlert = updated) }
+                }
+                showTimerAlertSettings = false
+            }
+        )
     }
 
     if (showCustomize) {

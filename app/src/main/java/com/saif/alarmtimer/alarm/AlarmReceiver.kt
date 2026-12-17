@@ -18,8 +18,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val alarm = AlarmIntents.read(intent) ?: return
         val isSnooze = AlarmIntents.isSnooze(intent)
         if (isSnooze) SnoozeStore.clear(context)
-        val repository = (context.applicationContext as AlarmApp).repository
-        val suppressed = repository.cachedRespectSilentMode() && SilentMode.isOn(context)
+
+        val suppressed = alarm.respectSilentMode && SilentMode.isOn(context)
 
         if (suppressed) {
             // Respect silent / vibrate / Do Not Disturb only when the user enabled it:

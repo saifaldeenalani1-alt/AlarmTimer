@@ -15,5 +15,6 @@ local.properties
 *.log
 *.apk
 *.mp3
+!app/src/main/res/raw/*.mp3
 *.jks
 *.keystore

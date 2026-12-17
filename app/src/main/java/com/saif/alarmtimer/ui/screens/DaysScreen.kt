@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -222,14 +225,19 @@ fun DaysScreen(
 
     if (showAdd) {
         AddEventDialog(
-            initialDate = addInitialDate ?: today,
-            onDismiss = { showAdd = false },
+            initialDate = addInitialDate ?: selectedDate,
+            onDismiss = {
+                showAdd = false
+                addInitialDate = null
+            },
             onSave = { event ->
                 scope.launch {
                     repository.addEvent(event)
                     DaysWidgetProvider.updateAll(context)
+                    snackbar(context.getString(R.string.event_added_snackbar, event.title))
                 }
                 showAdd = false
+                addInitialDate = null
             }
         )
     }
@@ -424,18 +432,31 @@ private fun AddEventDialog(
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var repeat by remember { mutableStateOf(RepeatRule.NONE) }
-    var selectedDateMillis by remember {
-        mutableLongStateOf(initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    }
+    var eventDate by remember(initialDate) { mutableStateOf(initialDate) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+    val initialMillis = remember(eventDate) {
+        eventDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_event)) },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(stringResource(R.string.set_counter_for_day))
+            }
+        },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -444,23 +465,48 @@ private fun AddEventDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(14.dp))
-                val configuration = LocalConfiguration.current
-                val date = Instant.ofEpochMilli(selectedDateMillis)
-                    .atZone(ZoneOffset.UTC)
-                    .toLocalDate()
-                Text(
-                    text = DateFormat.getDateInstance(
-                        DateFormat.LONG,
-                        configuration.locales[0]
-                    ).format(Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextButton(onClick = { showDatePicker = true }) {
-                    Text(stringResource(R.string.event_date))
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            val configuration = LocalConfiguration.current
+                            val formatted = DateFormat.getDateInstance(
+                                DateFormat.FULL,
+                                configuration.locales[0]
+                            ).format(Date(eventDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                            Text(
+                                text = formatted,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val delta = ChronoUnit.DAYS.between(LocalDate.now(), eventDate)
+                            Text(
+                                text = when {
+                                    delta == 0L -> stringResource(R.string.today)
+                                    delta > 0 -> pluralStringResource(R.plurals.days_until_plurals, delta.toInt(), delta.toInt())
+                                    else -> pluralStringResource(R.plurals.days_since_plurals, delta.absoluteValue.toInt(), delta.absoluteValue.toInt())
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        TextButton(onClick = { showDatePicker = true }) {
+                            Text(stringResource(R.string.change_date))
+                        }
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+
                 Text(
                     text = stringResource(R.string.event_repeat),
                     style = MaterialTheme.typography.titleSmall,
@@ -485,14 +531,10 @@ private fun AddEventDialog(
             Button(
                 onClick = {
                     if (title.isNotBlank()) {
-                        val epochDay = Instant.ofEpochMilli(selectedDateMillis)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-                            .toEpochDay()
                         onSave(
                             DayEvent(
                                 title = title.trim(),
-                                epochDay = epochDay,
+                                epochDay = eventDate.toEpochDay(),
                                 repeat = repeat
                             )
                         )
@@ -524,8 +566,11 @@ private fun AddEventDialog(
                         }
                         TextButton(
                             onClick = {
-                                selectedDateMillis = datePickerState.selectedDateMillis
-                                    ?: selectedDateMillis
+                                datePickerState.selectedDateMillis?.let { millis ->
+                                    eventDate = Instant.ofEpochMilli(millis)
+                                        .atZone(ZoneOffset.UTC)
+                                        .toLocalDate()
+                                }
                                 showDatePicker = false
                             }
                         ) {
@@ -661,21 +706,39 @@ private fun MonthlyCalendarCard(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         when {
-                                            isToday -> MaterialTheme.colorScheme.primary
+                                            isToday && isSelected -> MaterialTheme.colorScheme.primary
+                                            isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
                                             isSelected -> MaterialTheme.colorScheme.primaryContainer
                                             else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
                                         }
                                     )
                                     .then(
-                                        if (isSelected && !isToday) {
-                                            Modifier.border(
-                                                1.5.dp,
+                                        when {
+                                            isToday && isSelected -> Modifier.border(
+                                                2.dp,
+                                                MaterialTheme.colorScheme.tertiary,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            isSelected -> Modifier.border(
+                                                2.dp,
                                                 MaterialTheme.colorScheme.primary,
                                                 RoundedCornerShape(12.dp)
                                             )
-                                        } else Modifier
+                                            isToday -> Modifier.border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            else -> Modifier
+                                        }
                                     )
-                                    .clickable { onSelectDate(date) },
+                                    .clickable {
+                                        if (selectedDate == date) {
+                                            onAddForDate(date)
+                                        } else {
+                                            onSelectDate(date)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -707,33 +770,123 @@ private fun MonthlyCalendarCard(
                 }
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 10.dp))
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.weight(1f)) {
-                    val selectedDateLabel = DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
-                        .format(Date(selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
-                    Text(
-                        text = selectedDateLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = if (selectedDayEvents.isEmpty()) {
-                            stringResource(R.string.no_events_on_day)
-                        } else {
-                            selectedDayEvents.joinToString(" • ") { it.title }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TextButton(onClick = { onAddForDate(selectedDate) }) {
-                    Text(stringResource(R.string.action_add))
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            val selectedDateLabel = DateFormat.getDateInstance(DateFormat.FULL, locale)
+                                .format(Date(selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                            Text(
+                                text = selectedDateLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        val delta = ChronoUnit.DAYS.between(today, selectedDate)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = when {
+                                delta == 0L -> MaterialTheme.colorScheme.tertiaryContainer
+                                delta > 0 -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.secondaryContainer
+                            }
+                        ) {
+                            Text(
+                                text = when {
+                                    delta == 0L -> stringResource(R.string.today)
+                                    delta > 0 -> pluralStringResource(R.plurals.days_until_plurals, delta.toInt(), delta.toInt())
+                                    else -> pluralStringResource(R.plurals.days_since_plurals, delta.absoluteValue.toInt(), delta.absoluteValue.toInt())
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when {
+                                    delta == 0L -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    delta > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    if (selectedDayEvents.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            selectedDayEvents.forEach { event ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (event.repeat != RepeatRule.NONE) {
+                                        Text(
+                                            text = when (event.repeat) {
+                                                RepeatRule.MONTHLY -> stringResource(R.string.repeat_monthly)
+                                                else -> stringResource(R.string.repeat_yearly)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.no_events_on_day),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Button(
+                        onClick = { onAddForDate(selectedDate) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.set_counter_for_day),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

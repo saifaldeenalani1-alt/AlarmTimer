@@ -404,6 +404,85 @@ class TimeUtilsTest {
     }
 
     @Test
+    fun autoTimerMatchesArabicWithTashkeelAndAlefVariants() {
+        val settings = AutoTimerSettings(
+            enabled = true,
+            defaultMinutes = 5,
+            rules = listOf(
+                AutoTimerRule(
+                    packageName = "com.whatsapp",
+                    keywords = listOf("تم التوصيل", "اشعار جديد"),
+                    durationMinutes = 1
+                )
+            )
+        )
+        // With Tashkeel: "تَمَّ التَّوْصِيلُ"
+        val matchTashkeel = AutoTimerMatcher.findMatch(
+            settings = settings,
+            selfPackageName = "com.saif.alarmtimer",
+            sourcePackageName = "com.whatsapp",
+            title = "رسالة جديدة",
+            body = "تَمَّ التَّوْصِيلُ بنجاح"
+        )
+        assertNotNull(matchTashkeel)
+        assertEquals(60_000L, matchTashkeel!!.durationMs)
+
+        // With Hamza on Alef: "إشعار جديد" vs keyword "اشعار جديد"
+        val matchAlef = AutoTimerMatcher.findMatch(
+            settings = settings,
+            selfPackageName = "com.saif.alarmtimer",
+            sourcePackageName = "com.whatsapp",
+            title = "إشعار جديد من المتجر",
+            body = "تفاصيل الطلب"
+        )
+        assertNotNull(matchAlef)
+        assertEquals(60_000L, matchAlef!!.durationMs)
+    }
+
+    @Test
+    fun autoTimerExtractsDurationFromArabicAndEnglishText() {
+        // Arabic minutes
+        val arMins = AutoTimerMatcher.extractDurationMs("الطلب في الطريق وسيصل خلال 25 دقيقة")
+        assertEquals(25 * 60_000L, arMins)
+
+        // Eastern Arabic numerals
+        val easternNums = AutoTimerMatcher.extractDurationMs("كود التحقق صالح لمدة ٥ دقائق")
+        assertEquals(5 * 60_000L, easternNums)
+
+        // Arabic seconds
+        val arSecs = AutoTimerMatcher.extractDurationMs("رمز الدخول صالح لـ 90 ثانية")
+        assertEquals(90_000L, arSecs)
+
+        // English minutes
+        val enMins = AutoTimerMatcher.extractDurationMs("Your driver will arrive in 15 mins")
+        assertEquals(15 * 60_000L, enMins)
+
+        // Dynamic duration override in findMatch
+        val settings = AutoTimerSettings(
+            enabled = true,
+            defaultMinutes = 5,
+            dynamicDuration = true,
+            rules = listOf(
+                AutoTimerRule(
+                    packageName = "com.delivery.app",
+                    keywords = listOf("طلبك"),
+                    durationMinutes = 10 // Rule default is 10 mins
+                )
+            )
+        )
+        val match = AutoTimerMatcher.findMatch(
+            settings = settings,
+            selfPackageName = "com.saif.alarmtimer",
+            sourcePackageName = "com.delivery.app",
+            title = "حالة الطلب",
+            body = "طلبك تم تجهيزه وسيصلك خلال 22 دقيقة"
+        )
+        assertNotNull(match)
+        // Should extract 22 minutes (1320000ms) dynamically instead of rule default 10 minutes (600000ms)!
+        assertEquals(22 * 60_000L, match!!.durationMs)
+    }
+
+    @Test
     fun alarmInsideADstGapStillReturnsAValidInstant() {
         val newYork = ZoneId.of("America/New_York")
         // On 2026-03-08 clocks jump from 02:00 to 03:00, so 02:30 does not exist.

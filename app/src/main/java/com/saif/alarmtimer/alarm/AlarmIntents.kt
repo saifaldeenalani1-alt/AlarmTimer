@@ -21,6 +21,10 @@ object AlarmIntents {
     const val EXTRA_END_HOUR = "extra_alarm_end_hour"
     const val EXTRA_END_MINUTE = "extra_alarm_end_minute"
     const val EXTRA_REPEAT_DAYS = "extra_alarm_repeat_days"
+    const val EXTRA_RESPECT_SILENT_MODE = "extra_alarm_respect_silent_mode"
+    const val EXTRA_RING_DURATION = "extra_alarm_ring_duration"
+    const val EXTRA_TONE_START = "extra_alarm_tone_start"
+    const val EXTRA_TONE_END = "extra_alarm_tone_end"
 
     fun put(intent: Intent, alarm: Alarm, isSnooze: Boolean = false): Intent = intent.apply {
         putExtra(EXTRA_ID, alarm.id)
@@ -38,6 +42,10 @@ object AlarmIntents {
         putExtra(EXTRA_LOOP_TONE, alarm.loopTone)
         putExtra(EXTRA_END_HOUR, alarm.endHour ?: -1)
         putExtra(EXTRA_END_MINUTE, alarm.endMinute ?: -1)
+        putExtra(EXTRA_RESPECT_SILENT_MODE, alarm.respectSilentMode)
+        putExtra(EXTRA_RING_DURATION, alarm.ringDurationMinutes)
+        putExtra(EXTRA_TONE_START, alarm.toneStartSeconds)
+        putExtra(EXTRA_TONE_END, alarm.toneEndSeconds)
         putIntegerArrayListExtra(EXTRA_REPEAT_DAYS, ArrayList(alarm.repeatDays))
     }
 
@@ -58,7 +66,11 @@ object AlarmIntents {
             loopTone = intent.getBooleanExtra(EXTRA_LOOP_TONE, true),
             endHour = intent.getIntExtra(EXTRA_END_HOUR, -1).takeIf { it in 0..23 },
             endMinute = intent.getIntExtra(EXTRA_END_MINUTE, -1).takeIf { it in 0..59 },
-            repeatDays = intent.getIntegerArrayListExtra(EXTRA_REPEAT_DAYS)?.toList().orEmpty()
+            repeatDays = intent.getIntegerArrayListExtra(EXTRA_REPEAT_DAYS)?.toList().orEmpty(),
+            respectSilentMode = intent.getBooleanExtra(EXTRA_RESPECT_SILENT_MODE, false),
+            ringDurationMinutes = intent.getIntExtra(EXTRA_RING_DURATION, 5),
+            toneStartSeconds = intent.getIntExtra(EXTRA_TONE_START, 0),
+            toneEndSeconds = intent.getIntExtra(EXTRA_TONE_END, 0)
         )
     }
 

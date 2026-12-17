@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Dauphine Minute Hand in Polished Gold -->
+    <path
+        android:fillColor="#FFF0AA"
+        android:strokeColor="#FFD700"
+        android:strokeWidth="0.5"
+        android:pathData="M100,100 L96.5,55 L100,22 L103.5,55 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M100,100m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path
+        android:fillColor="#111113"
+        android:pathData="M100,100m-1.5,0a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0" />
+</vector>

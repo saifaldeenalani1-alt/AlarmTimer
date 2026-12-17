@@ -1,4 +1,4 @@
-﻿package com.saif.alarmtimer.ui.screens
+package com.saif.alarmtimer.ui.screens
 
 import android.Manifest
 import android.app.NotificationManager
@@ -10,6 +10,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,12 +26,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,15 +41,21 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +67,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -89,20 +100,24 @@ import com.saif.alarmtimer.BuildConfig
 import com.saif.alarmtimer.R
 import com.saif.alarmtimer.alarm.AlarmScheduler
 import com.saif.alarmtimer.alarm.BedtimeScheduler
+import com.saif.alarmtimer.clock.FloatingClockService
 import com.saif.alarmtimer.data.AppData
 import com.saif.alarmtimer.data.AppRepository
 import com.saif.alarmtimer.data.BedtimeSettings
 import com.saif.alarmtimer.data.ClockStyle
-import com.saif.alarmtimer.data.AutoTimerRule
-import com.saif.alarmtimer.data.AutoTimerSettings
 import com.saif.alarmtimer.data.ThemeMode
-import com.saif.alarmtimer.timer.NotificationTriggerService
-import com.saif.alarmtimer.ui.components.AutoTimerRuleDialog
+import com.saif.alarmtimer.timer.TimerService
+import com.saif.alarmtimer.ui.components.FloatingClockCustomizeDialog
 import com.saif.alarmtimer.ui.components.OverlayCustomizeDialog
 import com.saif.alarmtimer.ui.theme.LocalThemeVisualSpec
 import com.saif.alarmtimer.ui.theme.appCardBorder
 import com.saif.alarmtimer.util.TimeUtils
+import com.saif.alarmtimer.ui.components.UpdateAvailableDialog
+import com.saif.alarmtimer.util.AppUpdateInfo
+import com.saif.alarmtimer.util.AppUpdater
+import com.saif.alarmtimer.util.UpdateCheckResult
 import com.saif.alarmtimer.widget.DaysWidgetProvider
+import com.saif.alarmtimer.widget.WidgetType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,7 +128,8 @@ import java.time.LocalDate
 fun SettingsScreen(
     repository: AppRepository,
     data: AppData,
-    snackbar: (String) -> Unit
+    snackbar: (String) -> Unit,
+    onOpenWidgetStudio: (WidgetType) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -126,25 +142,19 @@ fun SettingsScreen(
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var fullScreenAllowed by remember { mutableStateOf(canUseFullScreenIntent(context)) }
     var showCustomize by remember { mutableStateOf(false) }
+    var showFloatingClockCustomizeDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var bedtimeDialog by remember { mutableStateOf<String?>(null) }
     var dndAccess by remember {
         mutableStateOf(context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true)
     }
-    var notificationAccess by remember {
-        mutableStateOf(NotificationTriggerService.isAccessGranted(context))
-    }
-    var showAutoTimerRuleDialog by remember { mutableStateOf(false) }
-    var editingAutoTimerRule by remember { mutableStateOf<AutoTimerRule?>(null) }
     var pendingImportText by remember { mutableStateOf<String?>(null) }
-
-    fun updateAutoTimer(transform: (AutoTimerSettings) -> AutoTimerSettings) {
-        scope.launch {
-            repository.updateSettings { settings ->
-                settings.copy(autoTimer = transform(settings.autoTimer))
-            }
-        }
-    }
+    var autoUpdateEnabled by remember { mutableStateOf(AppUpdater.isAutoCheckEnabled(context)) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var manualUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showUpdateSourceDialog by remember { mutableStateOf(false) }
+    var updateSourceText by remember { mutableStateOf(AppUpdater.getUpdateSource(context)) }
 
     fun updateBedtime(transform: (BedtimeSettings) -> BedtimeSettings) {
         scope.launch {
@@ -172,7 +182,6 @@ fun SettingsScreen(
                 fullScreenAllowed = canUseFullScreenIntent(context)
                 dndAccess = context.getSystemService(NotificationManager::class.java)
                     ?.isNotificationPolicyAccessGranted == true
-                notificationAccess = NotificationTriggerService.isAccessGranted(context)
                 scope.launch {
                     BedtimeScheduler(context).reschedule(repository.current().settings.bedtime)
                 }
@@ -257,6 +266,26 @@ fun SettingsScreen(
         }
 
         item {
+            SettingsCard(stringResource(R.string.widget_studio_title)) {
+                Text(
+                    text = stringResource(R.string.widget_studio_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { onOpenWidgetStudio(WidgetType.CLOCK) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.widget_studio_title), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        item {
             SettingsCard(stringResource(R.string.home_section)) {
                 Text(
                     text = stringResource(R.string.clock_style),
@@ -333,6 +362,69 @@ fun SettingsScreen(
                         }
                     )
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val nextValue = !data.settings.floatingClock.enabled
+                            if (nextValue && !Settings.canDrawOverlays(context)) {
+                                snackbar(context.getString(R.string.overlay_permission_needed))
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        "package:${context.packageName}".toUri()
+                                    )
+                                )
+                            } else {
+                                scope.launch {
+                                    repository.updateSettings {
+                                        it.copy(floatingClock = it.floatingClock.copy(enabled = nextValue))
+                                    }
+                                    FloatingClockService.toggle(context, nextValue)
+                                }
+                            }
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.floating_clock),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = stringResource(R.string.floating_clock_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = data.settings.floatingClock.enabled,
+                        onCheckedChange = { value ->
+                            if (value && !Settings.canDrawOverlays(context)) {
+                                snackbar(context.getString(R.string.overlay_permission_needed))
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        "package:${context.packageName}".toUri()
+                                    )
+                                )
+                            } else {
+                                scope.launch {
+                                    repository.updateSettings {
+                                        it.copy(floatingClock = it.floatingClock.copy(enabled = value))
+                                    }
+                                    FloatingClockService.toggle(context, value)
+                                }
+                            }
+                        }
+                    )
+                }
+                ActionRow(
+                    icon = Icons.Rounded.Tune,
+                    title = stringResource(R.string.floating_clock_customize),
+                    onClick = { showFloatingClockCustomizeDialog = true }
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -572,183 +664,6 @@ fun SettingsScreen(
         }
 
         item {
-            val autoTimer = data.settings.autoTimer
-            SettingsCard(stringResource(R.string.auto_timer_section)) {
-                SettingsToggleRow(
-                    title = stringResource(R.string.auto_timer_enabled),
-                    description = stringResource(R.string.auto_timer_enabled_desc),
-                    checked = autoTimer.enabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled && !notificationAccess) {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }
-                        }
-                        updateAutoTimer { it.copy(enabled = enabled) }
-                    }
-                )
-                PermissionRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = stringResource(R.string.auto_timer_access_title),
-                    granted = notificationAccess,
-                    grantedText = stringResource(R.string.auto_timer_access_granted),
-                    deniedText = stringResource(R.string.auto_timer_access_denied),
-                    actionLabel = stringResource(R.string.action_grant),
-                    onAction = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        }
-                    }
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.auto_timer_default_duration),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = autoTimer.defaultMinutes.toString(),
-                        onValueChange = { raw ->
-                            val mins = raw.filter(Char::isDigit).take(4).toIntOrNull()?.coerceIn(0, 1440) ?: 0
-                            updateAutoTimer { it.copy(defaultMinutes = mins) }
-                        },
-                        label = { Text(stringResource(R.string.minutes)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = autoTimer.defaultSeconds.toString(),
-                        onValueChange = { raw ->
-                            val secs = raw.filter(Char::isDigit).take(2).toIntOrNull()?.coerceIn(0, 59) ?: 0
-                            updateAutoTimer { it.copy(defaultSeconds = secs) }
-                        },
-                        label = { Text(stringResource(R.string.seconds)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                SettingsToggleRow(
-                    title = stringResource(R.string.auto_timer_restart_running),
-                    description = stringResource(R.string.auto_timer_restart_running_desc),
-                    checked = autoTimer.restartIfRunning,
-                    onCheckedChange = { restart -> updateAutoTimer { it.copy(restartIfRunning = restart) } }
-                )
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text(
-                    text = stringResource(R.string.auto_timer_rules),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(8.dp))
-                if (autoTimer.rules.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.auto_timer_no_rules),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        autoTimer.rules.forEach { rule ->
-                            val title = rule.name.ifBlank {
-                                rule.packageName.ifBlank { stringResource(R.string.auto_timer_any_app) }
-                            }
-                            val subtitle = buildString {
-                                if (rule.packageName.isNotBlank() && rule.name.isNotBlank()) {
-                                    append(rule.packageName)
-                                }
-                                if (rule.keywords.isNotEmpty()) {
-                                    if (isNotEmpty()) append(" • ")
-                                    append(rule.keywords.joinToString(", "))
-                                }
-                                if (isNotEmpty()) append(" • ")
-                                append(
-                                    stringResource(
-                                        R.string.auto_timer_duration_short,
-                                        rule.durationMinutes,
-                                        rule.durationSeconds
-                                    )
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                                    .clickable {
-                                        editingAutoTimerRule = rule
-                                        showAutoTimerRuleDialog = true
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = rule.enabled,
-                                    onCheckedChange = { enabled ->
-                                        updateAutoTimer { current ->
-                                            current.copy(
-                                                rules = current.rules.map {
-                                                    if (it.id == rule.id) it.copy(enabled = enabled) else it
-                                                }
-                                            )
-                                        }
-                                    }
-                                )
-                                IconButton(
-                                    onClick = {
-                                        updateAutoTimer { current ->
-                                            current.copy(rules = current.rules.filterNot { it.id == rule.id })
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = stringResource(R.string.action_delete),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = {
-                        editingAutoTimerRule = null
-                        showAutoTimerRuleDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Text(
-                        text = stringResource(R.string.auto_timer_add_rule),
-                        modifier = Modifier.padding(start = 6.dp)
-                    )
-                }
-            }
-        }
-
-        item {
             SettingsCard(stringResource(R.string.alarms_section)) {
                 PermissionRow(
                     icon = Icons.Rounded.Schedule,
@@ -794,16 +709,6 @@ fun SettingsScreen(
                     }
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                SettingsToggleRow(
-                    title = stringResource(R.string.respect_silent_mode),
-                    description = stringResource(R.string.respect_silent_mode_desc),
-                    checked = data.settings.respectSilentMode,
-                    onCheckedChange = { enabled ->
-                        scope.launch {
-                            repository.updateSettings { it.copy(respectSilentMode = enabled) }
-                        }
-                    }
-                )
                 ActionRow(
                     icon = Icons.Rounded.Refresh,
                     title = stringResource(R.string.reschedule_alarms),
@@ -837,6 +742,106 @@ fun SettingsScreen(
                     title = stringResource(R.string.reset_defaults),
                     onClick = { showResetConfirm = true }
                 )
+            }
+        }
+
+        item {
+            SettingsCard("تحديثات التطبيق") {
+                SettingsToggleRow(
+                    title = "التحقق التلقائي من التحديثات",
+                    description = "فحص وجود إصدار جديد تلقائياً كل 24 ساعة مع إرسال إشعار عند توفره",
+                    checked = autoUpdateEnabled,
+                    onCheckedChange = { enabled ->
+                        autoUpdateEnabled = enabled
+                        AppUpdater.setAutoCheckEnabled(context, enabled)
+                    }
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "التحقق اليدوي من التحديثات",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = updateStatusMessage ?: "الإصدار الحالي: ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        enabled = !checkingUpdate,
+                        onClick = {
+                            checkingUpdate = true
+                            updateStatusMessage = "جاري التحقق..."
+                            scope.launch {
+                                val res = AppUpdater.checkForUpdate(context, manual = true)
+                                checkingUpdate = false
+                                when (res) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        updateStatusMessage = "يتوفر إصدار جديد: ${res.info.versionName}"
+                                        manualUpdateInfo = res.info
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        updateStatusMessage = "أنت تستخدم أحدث إصدار (${BuildConfig.VERSION_NAME})"
+                                        snackbar("أنت تستخدم أحدث إصدار بالفعل")
+                                    }
+                                    UpdateCheckResult.NotConfigured -> {
+                                        updateStatusMessage = "لم يتم تعيين مصدر التحديثات بعد"
+                                        showUpdateSourceDialog = true
+                                    }
+                                    is UpdateCheckResult.Error -> {
+                                        updateStatusMessage = "تعذر التحقق: ${res.message}"
+                                        snackbar("تعذر التحقق من التحديثات")
+                                    }
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text("تحقق الآن", maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            updateSourceText = AppUpdater.getUpdateSource(context)
+                            showUpdateSourceDialog = true
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "مصدر التحديثات: ${AppUpdater.getUpdateSource(context).ifBlank { "غير محدد" }}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "تعديل",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
@@ -917,28 +922,15 @@ fun SettingsScreen(
         )
     }
 
-    if (showAutoTimerRuleDialog) {
-        AutoTimerRuleDialog(
-            initial = editingAutoTimerRule,
-            defaultMinutes = data.settings.autoTimer.defaultMinutes,
-            defaultSeconds = data.settings.autoTimer.defaultSeconds,
-            onDismiss = {
-                showAutoTimerRuleDialog = false
-                editingAutoTimerRule = null
-            },
-            onSave = { rule ->
-                updateAutoTimer { current ->
-                    val exists = current.rules.any { it.id == rule.id }
-                    current.copy(
-                        rules = if (exists) {
-                            current.rules.map { if (it.id == rule.id) rule else it }
-                        } else {
-                            current.rules + rule
-                        }
-                    )
+    if (showFloatingClockCustomizeDialog) {
+        FloatingClockCustomizeDialog(
+            initial = data.settings.floatingClock,
+            onDismiss = { showFloatingClockCustomizeDialog = false },
+            onSave = { updated ->
+                scope.launch {
+                    repository.updateSettings { it.copy(floatingClock = updated) }
                 }
-                showAutoTimerRuleDialog = false
-                editingAutoTimerRule = null
+                showFloatingClockCustomizeDialog = false
             }
         )
     }
@@ -1004,6 +996,54 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingImportText = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    manualUpdateInfo?.let { info ->
+        UpdateAvailableDialog(
+            info = info,
+            showSkipOption = false,
+            onDismiss = { manualUpdateInfo = null }
+        )
+    }
+
+    if (showUpdateSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showUpdateSourceDialog = false },
+            title = { Text("مصدر تحديثات التطبيق", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "أدخل مستودع GitHub بصيغة owner/repo (مثال: saif/AlarmTimer) أو رابط ملف update.json المباشر:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = updateSourceText,
+                        onValueChange = { updateSourceText = it },
+                        label = { Text("owner/repo أو رابط JSON") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        AppUpdater.setCustomUpdateSource(context, updateSourceText)
+                        updateStatusMessage = null
+                        showUpdateSourceDialog = false
+                        snackbar("تم حفظ مصدر التحديثات")
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateSourceDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -1174,4 +1214,3 @@ private fun ActionRow(
         )
     }
 }
-

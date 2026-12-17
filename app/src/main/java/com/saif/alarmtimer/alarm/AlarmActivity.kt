@@ -83,21 +83,18 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun shouldSuppressBySilent(): Boolean =
-        (application as AlarmApp).repository.cachedRespectSilentMode() && SilentMode.isOn(this)
+    private fun shouldSuppressBySilent(alarm: Alarm? = alarmState): Boolean =
+        alarm?.respectSilentMode == true && SilentMode.isOn(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (shouldSuppressBySilent()) {
+        alarmState = AlarmIntents.read(intent)
+        val alarm = alarmState
+        if (alarm == null || shouldSuppressBySilent(alarm)) {
             finish()
             return
         }
         applyWindowFlags()
-        alarmState = AlarmIntents.read(intent)
-        if (alarmState == null) {
-            finish()
-            return
-        }
 
         setContent {
             AlarmTimerTheme(ThemeMode.DARK) {

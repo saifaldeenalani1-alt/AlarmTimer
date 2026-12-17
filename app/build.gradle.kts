@@ -31,8 +31,10 @@ android {
         applicationId = "com.saif.alarmtimer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.6.0"
+        versionCode = 13
+        versionName = "2.9.0"
+        // Set your GitHub repository ("owner/repo") or a direct JSON manifest URL for in-app updates
+        buildConfigField("String", "UPDATE_SOURCE", "\"saifaldeenalani1-alt/AlarmTimer\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

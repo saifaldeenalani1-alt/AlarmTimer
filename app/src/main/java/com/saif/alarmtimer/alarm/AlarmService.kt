@@ -60,7 +60,7 @@ class AlarmService : Service() {
     }
 
     private fun shouldRespectSilent(): Boolean =
-        (application as AlarmApp).repository.cachedRespectSilentMode()
+        currentAlarm?.respectSilentMode == true
 
     private fun openChallengeScreen(alarm: Alarm) {
         val activityIntent = AlarmIntents.put(Intent(this, AlarmActivity::class.java), alarm)
@@ -107,6 +107,12 @@ class AlarmService : Service() {
             return START_NOT_STICKY
         }
 
+        if (currentAlarm?.id == alarm.id && (player != null || fallbackRingtone != null)) {
+            return START_NOT_STICKY
+        }
+
+        currentAlarm = alarm
+
         if (shouldRespectSilent() && SilentMode.isOn(this)) {
             Log.i(TAG, "Alarm skipped, device is quiet: ${SilentMode.read(this)}")
             // Started with startForegroundService(), so a foreground notification must be
@@ -120,13 +126,12 @@ class AlarmService : Service() {
             return START_NOT_STICKY
         }
 
-        if (currentAlarm?.id == alarm.id) {
-            return START_NOT_STICKY
-        }
-
-        currentAlarm = alarm
         _activeAlarm.value = alarm
         startForeground(Notifications.ID_ALARM_SERVICE, Notifications.alarmServiceNotification(this, alarm))
+        volumeHandler.postDelayed({
+            val manager = getSystemService(NotificationManager::class.java)
+            runCatching { manager?.cancel(Notifications.ID_ALARM_SERVICE) }
+        }, Notifications.DEFAULT_AUTO_DISMISS_MS)
         startRinging(alarm)
         return START_NOT_STICKY
     }
@@ -200,16 +205,31 @@ class AlarmService : Service() {
         val mediaPlayer = MediaPlayer()
 
         var prepared = false
-        for (candidate in candidates) {
+        if (com.saif.alarmtimer.data.AppRepository.isSalawatToneUri(alarm.toneUri)) {
             val ok = runCatching {
                 mediaPlayer.reset()
                 mediaPlayer.setAudioAttributes(attributes)
-                mediaPlayer.setDataSource(this, candidate)
+                resources.openRawResourceFd(com.saif.alarmtimer.R.raw.salawat_tone).use { afd ->
+                    mediaPlayer.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
                 mediaPlayer.prepare()
             }.isSuccess
             if (ok) {
                 prepared = true
-                break
+            }
+        }
+        if (!prepared) {
+            for (candidate in candidates) {
+                val ok = runCatching {
+                    mediaPlayer.reset()
+                    mediaPlayer.setAudioAttributes(attributes)
+                    mediaPlayer.setDataSource(this, candidate)
+                    mediaPlayer.prepare()
+                }.isSuccess
+                if (ok) {
+                    prepared = true
+                    break
+                }
             }
         }
 
@@ -232,7 +252,10 @@ class AlarmService : Service() {
         if (alarm.gradualVolume) {
             mediaPlayer.setVolume(INITIAL_VOLUME, INITIAL_VOLUME)
         }
-        if (alarm.loopTone) {
+        val hasCustomEnd = alarm.toneEndSeconds > alarm.toneStartSeconds
+        if (hasCustomEnd) {
+            mediaPlayer.isLooping = false
+        } else if (alarm.loopTone) {
             mediaPlayer.isLooping = true
         } else {
             mediaPlayer.isLooping = false
@@ -243,17 +266,43 @@ class AlarmService : Service() {
             }
         }
 
+        if (alarm.toneStartSeconds > 0) {
+            runCatching { mediaPlayer.seekTo(alarm.toneStartSeconds * 1000) }
+        }
+
         val started = runCatching { mediaPlayer.start() }.isSuccess
         if (started) {
             player = mediaPlayer
             if (alarm.gradualVolume) startVolumeRamp(mediaPlayer)
-            if (alarm.loopTone) {
-                volumeHandler.postDelayed({
-                    if (player === mediaPlayer) {
-                        stopAlarm()
+
+            if (hasCustomEnd) {
+                val startMs = alarm.toneStartSeconds * 1000
+                val segmentMs = (alarm.toneEndSeconds - alarm.toneStartSeconds) * 1000L
+                val loopAction = object : Runnable {
+                    override fun run() {
+                        if (player === mediaPlayer) {
+                            if (alarm.loopTone) {
+                                runCatching { mediaPlayer.seekTo(startMs) }
+                                volumeHandler.postDelayed(this, segmentMs)
+                            } else {
+                                stopAlarm()
+                            }
+                        }
                     }
-                }, MAX_RING_DURATION_MS)
+                }
+                volumeHandler.postDelayed(loopAction, segmentMs)
             }
+
+            val ringDurationMs = if (alarm.ringDurationMinutes > 0) {
+                alarm.ringDurationMinutes * 60_000L
+            } else {
+                MAX_RING_DURATION_MS
+            }
+            volumeHandler.postDelayed({
+                if (player === mediaPlayer) {
+                    stopAlarm()
+                }
+            }, ringDurationMs)
         } else {
             releasePlayer(mediaPlayer)
             abandonFocus()
@@ -288,9 +337,14 @@ class AlarmService : Service() {
             return
         }
         fallbackRingtone = ringtone
+        val ringDurationMs = if (alarm.ringDurationMinutes > 0) {
+            alarm.ringDurationMinutes * 60_000L
+        } else {
+            MAX_RING_DURATION_MS
+        }
         volumeHandler.postDelayed({
             if (fallbackRingtone === ringtone) stopAlarm()
-        }, MAX_RING_DURATION_MS)
+        }, ringDurationMs)
     }
 
     private fun startVolumeRamp(instance: MediaPlayer) {        VOLUME_STEPS.forEachIndexed { index, volume ->

@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="600dp"
+    android:height="600dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Dauphine Hour Hand in Rich Gold -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#DFB738"
+        android:strokeWidth="0.5"
+        android:pathData="M100,100 L95.5,70 L100,44 L104.5,70 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M100,100m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

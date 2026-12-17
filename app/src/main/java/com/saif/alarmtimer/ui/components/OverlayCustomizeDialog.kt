@@ -25,12 +25,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,26 +46,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saif.alarmtimer.R
 import com.saif.alarmtimer.data.OverlaySettings
+import com.saif.alarmtimer.util.DevicePermissionHelper
 import kotlin.math.roundToInt
 
-private data class ColorOption(val value: Long, val color: Color)
+private data class OverlayColorOption(val value: Long, val color: Color)
 
 private val fontColors = listOf(
-    ColorOption(0xFFFFFFFF, Color.White),
-    ColorOption(0xFF111111, Color(0xFF111111)),
-    ColorOption(0xFFFFD54F, Color(0xFFFFD54F)),
-    ColorOption(0xFF80DEEA, Color(0xFF80DEEA)),
-    ColorOption(0xFFFF8A80, Color(0xFFFF8A80)),
-    ColorOption(0xFFB9F6CA, Color(0xFFB9F6CA))
+    OverlayColorOption(0xFFFFFFFF, Color.White),
+    OverlayColorOption(0xFF111111, Color(0xFF111111)),
+    OverlayColorOption(0xFFFFD54F, Color(0xFFFFD54F)),
+    OverlayColorOption(0xFF80DEEA, Color(0xFF80DEEA)),
+    OverlayColorOption(0xFFFF8A80, Color(0xFFFF8A80)),
+    OverlayColorOption(0xFFB9F6CA, Color(0xFFB9F6CA))
 )
 
 private val backgroundColors = listOf(
-    ColorOption(0xFF101014, Color(0xFF101014)),
-    ColorOption(0xFF000000, Color.Black),
-    ColorOption(0xFFFFFFFF, Color.White),
-    ColorOption(0xFF2B2350, Color(0xFF2B2350)),
-    ColorOption(0xFF00514F, Color(0xFF00514F)),
-    ColorOption(0xFF4A1F1F, Color(0xFF4A1F1F))
+    OverlayColorOption(0xFF101014, Color(0xFF101014)),
+    OverlayColorOption(0xFF000000, Color.Black),
+    OverlayColorOption(0xFFFFFFFF, Color.White),
+    OverlayColorOption(0xFF2B2350, Color(0xFF2B2350)),
+    OverlayColorOption(0xFF00514F, Color(0xFF00514F)),
+    OverlayColorOption(0xFF4A1F1F, Color(0xFF4A1F1F))
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,6 +80,7 @@ fun OverlayCustomizeDialog(
     var fontColor by remember { mutableLongStateOf(initial.fontColor) }
     var backgroundColor by remember { mutableLongStateOf(initial.backgroundColor) }
     var alpha by remember { mutableFloatStateOf(initial.backgroundAlpha) }
+    var showOnLockScreen by remember { mutableStateOf(initial.showOnLockScreen) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -137,6 +141,43 @@ fun OverlayCustomizeDialog(
                     onValueChange = { alpha = it },
                     valueRange = 0.15f..1f
                 )
+
+                SectionLabel(stringResource(R.string.overlay_show_on_lock_screen))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showOnLockScreen = !showOnLockScreen }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.overlay_show_on_lock_screen),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.overlay_show_on_lock_screen_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showOnLockScreen,
+                        onCheckedChange = { showOnLockScreen = it }
+                    )
+                }
+
+                if (DevicePermissionHelper.isXiaomi()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.overlay_xiaomi_lock_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+
                 Spacer(Modifier.height(8.dp))
             }
         },
@@ -145,6 +186,7 @@ fun OverlayCustomizeDialog(
                 onClick = {
                     onSave(
                         initial.copy(
+                            showOnLockScreen = showOnLockScreen,
                             fontSizeSp = fontSize,
                             fontColor = fontColor,
                             backgroundColor = backgroundColor,
@@ -176,7 +218,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun ColorRow(
-    options: List<ColorOption>,
+    options: List<OverlayColorOption>,
     selected: Long,
     onSelect: (Long) -> Unit
 ) {

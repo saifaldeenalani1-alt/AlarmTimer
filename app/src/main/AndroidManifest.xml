@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -13,6 +15,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature
         android:name="android.hardware.faketouch"
@@ -60,6 +63,15 @@
             android:theme="@style/Theme.AlarmTimer.Alarm"
             android:turnScreenOn="true" />
 
+        <activity
+            android:name=".timer.TimerLockScreenActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=".timerlock"
+            android:theme="@style/Theme.AlarmTimer.Alarm" />
+
         <service
             android:name=".alarm.AlarmService"
             android:exported="false"
@@ -76,6 +88,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating_timer_overlay" />
+        </service>
+
+        <service
+            android:name=".clock.FloatingClockService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating_clock_overlay" />
         </service>
 
         <service
@@ -111,7 +132,7 @@
 
         <receiver
             android:name=".widget.DaysWidgetProvider"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
@@ -124,6 +145,89 @@
                 android:resource="@xml/days_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.ClockWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_clock_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CalendarWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calendar_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TimerWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TIMER_TOGGLE" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TIMER_RESET" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TIMER_PRESET" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TIMER_FINISH" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_timer_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TaskWidgetProvider"
+            android:exported="true"
+            android:label="مؤقت المهام">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_START_COUNTDOWN" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_START_COUNTUP" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_START_POMODORO" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_POMODORO_NEXT" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_TOGGLE" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_STOP_SAVE" />
+                <action android:name="com.saif.alarmtimer.widget.ACTION_TASK_DISCARD" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_task_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WidgetMidnightReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.saif.alarmtimer.action.WIDGET_MIDNIGHT_UPDATE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".widget.WidgetPinnedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.saif.alarmtimer.widget.ACTION_WIDGET_PINNED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".widget.DaysWidgetConfigActivity"
             android:exported="true"
@@ -133,5 +237,15 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
     </application>
 </manifest>

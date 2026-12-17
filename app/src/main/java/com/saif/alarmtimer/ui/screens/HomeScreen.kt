@@ -2,6 +2,7 @@
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,20 +18,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,12 +52,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saif.alarmtimer.R
+import com.saif.alarmtimer.alarm.AlarmScheduler
+import com.saif.alarmtimer.data.Alarm
 import com.saif.alarmtimer.data.AppData
+import com.saif.alarmtimer.data.AppRepository
 import com.saif.alarmtimer.data.ClockStyle
 import com.saif.alarmtimer.ui.theme.LocalThemeVisualSpec
 import com.saif.alarmtimer.ui.theme.appCardBorder
 import com.saif.alarmtimer.util.TimeUtils
+import com.saif.alarmtimer.widget.WidgetType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -63,9 +74,19 @@ import kotlin.math.min
 import kotlin.math.sin
 
 @Composable
-fun HomeScreen(data: AppData) {
+fun HomeScreen(
+    repository: AppRepository,
+    data: AppData,
+    snackbar: (String) -> Unit,
+    onOpenWidgetStudio: (WidgetType) -> Unit = {}
+) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
+    val scheduler = remember { AlarmScheduler(context) }
+    val scope = rememberCoroutineScope()
+    var editingAlarm by remember { mutableStateOf<Alarm?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -173,7 +194,18 @@ fun HomeScreen(data: AppData) {
             elevation = CardDefaults.cardElevation(defaultElevation = LocalThemeVisualSpec.current.cardElevation),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
-            )
+            ),
+            modifier = if (nextAlarm != null) {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable {
+                        editingAlarm = nextAlarm
+                        showEditor = true
+                    }
+            } else {
+                Modifier.fillMaxWidth()
+            }
         ) {
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,6 +222,30 @@ fun HomeScreen(data: AppData) {
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    if (nextAlarm != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = stringResource(R.string.click_to_edit),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.click_to_edit),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (nextAlarm == null || nextTrigger == null) {
@@ -288,6 +344,71 @@ fun HomeScreen(data: AppData) {
                 }
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        Card(
+            shape = MaterialTheme.shapes.large,
+            border = appCardBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = LocalThemeVisualSpec.current.cardElevation),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .clickable { onOpenWidgetStudio(WidgetType.CLOCK) }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.widget_studio_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.widget_studio_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    if (showEditor && editingAlarm != null) {
+        AlarmEditorSheet(
+            initial = editingAlarm,
+            weekendDays = data.settings.weekendDays.toSet(),
+            onDismiss = { showEditor = false },
+            onSave = { alarm ->
+                scope.launch {
+                    repository.upsertAlarm(alarm)
+                    if (alarm.enabled) scheduler.schedule(alarm)
+                    showEditor = false
+                    snackbar(context.getString(R.string.alarm_saved))
+                }
+            }
+        )
     }
 }
 

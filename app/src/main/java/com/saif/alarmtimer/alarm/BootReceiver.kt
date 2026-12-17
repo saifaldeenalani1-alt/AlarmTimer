@@ -5,7 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.saif.alarmtimer.AlarmApp
-import com.saif.alarmtimer.widget.DaysWidgetProvider
+import com.saif.alarmtimer.widget.WidgetUpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +31,11 @@ class BootReceiver : BroadcastReceiver() {
                         SnoozeStore.clear(context)
                     }
                 }
-                DaysWidgetProvider.updateAll(context)
+                WidgetUpdateScheduler.updateAllWidgets(context)
+                WidgetUpdateScheduler.scheduleNextMidnight(context)
+                if ((data.settings.floatingClock.enabled || data.settings.clock.floatingClock) && android.provider.Settings.canDrawOverlays(context)) {
+                    com.saif.alarmtimer.clock.FloatingClockService.start(context)
+                }
             } catch (_: Exception) {
             } finally {
                 pendingResult.finish()
