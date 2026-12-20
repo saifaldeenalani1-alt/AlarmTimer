@@ -168,24 +168,34 @@ private data class TaskDashboardStats(
     val heatmapDays: List<Pair<LocalDate, Float>> // date -> completion ratio 0f..1f+
 )
 
-private fun computeFolderProgress(task: TimedTask, liveElapsedMs: Long): FolderProgressInfo {
+private fun computeFolderProgress(
+    task: TimedTask,
+    liveState: TimerEngine.State?
+): FolderProgressInfo {
     val today = LocalDate.now()
     val todayIso = today.toString()
     val targetMs = task.targetMinutesPerPeriod.coerceAtLeast(1) * 60_000L
     val totalGoalMs = task.totalGoalMinutes.coerceAtLeast(0) * 60_000L
+    val activeForTask = liveState != null && liveState.taskId == task.id && liveState.isActive && liveState.countsTowardTask
 
-    val periodLogsMs = when (task.periodType) {
+    val (periodLogsMs, livePeriodMs) = when (task.periodType) {
         TaskPeriodType.DAILY, TaskPeriodType.SPECIFIC_DAYS -> {
-            task.logs.filter { it.dateIso == todayIso }.sumOf { it.durationMs }
+            val saved = task.logs.filter { it.dateIso == todayIso }.sumOf { it.durationMs }
+            val live = if (activeForTask) liveState!!.elapsedForDate(todayIso) else 0L
+            saved to live
         }
         TaskPeriodType.WEEKLY -> {
             val wf = WeekFields.of(Locale.getDefault())
             val startOfWeek = today.with(wf.dayOfWeek(), 1)
             val endOfWeek = startOfWeek.plusDays(6)
-            task.logs.filter { log ->
+            val saved = task.logs.filter { log ->
                 val d = runCatching { LocalDate.parse(log.dateIso) }.getOrNull()
                 d != null && !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek)
             }.sumOf { it.durationMs }
+            val live = if (activeForTask) {
+                liveState!!.elapsedForDates { d -> !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek) }
+            } else 0L
+            saved to live
         }
         TaskPeriodType.CUSTOM_DAYS -> {
             val start = runCatching { LocalDate.parse(task.startDateIso) }.getOrNull() ?: today
@@ -194,10 +204,14 @@ private fun computeFolderProgress(task: TimedTask, liveElapsedMs: Long): FolderP
             val cycleIndex = daysSinceStart / span
             val windowStart = start.plusDays(cycleIndex * span)
             val windowEnd = windowStart.plusDays(span - 1)
-            task.logs.filter { log ->
+            val saved = task.logs.filter { log ->
                 val d = runCatching { LocalDate.parse(log.dateIso) }.getOrNull()
                 d != null && !d.isBefore(windowStart) && !d.isAfter(windowEnd)
             }.sumOf { it.durationMs }
+            val live = if (activeForTask) {
+                liveState!!.elapsedForDates { d -> !d.isBefore(windowStart) && !d.isAfter(windowEnd) }
+            } else 0L
+            saved to live
         }
     }
 
@@ -214,10 +228,11 @@ private fun computeFolderProgress(task: TimedTask, liveElapsedMs: Long): FolderP
     }
 
     val totalLogsMs = task.logs.sumOf { it.durationMs }
+    val liveTotalMs = if (activeForTask) liveState!!.elapsedMs else 0L
     return FolderProgressInfo(
-        periodElapsedMs = periodLogsMs + liveElapsedMs,
+        periodElapsedMs = periodLogsMs + livePeriodMs,
         periodTargetMs = targetMs,
-        totalElapsedMs = totalLogsMs + liveElapsedMs,
+        totalElapsedMs = totalLogsMs + liveTotalMs,
         totalGoalMs = totalGoalMs,
         periodLabel = periodLabel,
         isScheduledToday = isScheduledToday
@@ -445,16 +460,15 @@ fun TasksScreen(
             snackbar = snackbar
         )
     } else {
-        val todayIso = remember { LocalDate.now().toString() }
-        val todayTotalMs = remember(tasks, state.taskId, state.elapsedMs, state.isActive, state.mode, state.pomodoroStage) {
+        val todayIso = LocalDate.now().toString()
+        val todayTotalMs = remember(tasks, todayIso, state.taskId, state.elapsedMs, state.isActive, state.mode, state.pomodoroStage, state.elapsedByDate) {
             val savedToday = tasks.sumOf { t -> t.logs.filter { it.dateIso == todayIso }.sumOf { it.durationMs } }
-            val live = if (state.isActive && state.countsTowardTask) state.elapsedMs else 0L
+            val live = if (state.isActive && state.countsTowardTask) state.elapsedForDate(todayIso) else 0L
             savedToday + live
         }
-        val completedCount = remember(tasks, state.taskId, state.elapsedMs, state.isActive, state.mode, state.pomodoroStage) {
+        val completedCount = remember(tasks, todayIso, state.taskId, state.elapsedMs, state.isActive, state.mode, state.pomodoroStage, state.elapsedByDate) {
             tasks.count { t ->
-                val live = if (state.taskId == t.id && state.isActive && state.countsTowardTask) state.elapsedMs else 0L
-                val p = computeFolderProgress(t, live)
+                val p = computeFolderProgress(t, state)
                 p.periodElapsedMs >= p.periodTargetMs
             }
         }
@@ -545,8 +559,9 @@ fun TasksScreen(
             } else {
                 tasks.forEach { task ->
                     val isThisRunning = state.taskId == task.id && state.isActive
-                    val liveMs = if (isThisRunning && state.countsTowardTask) state.elapsedMs else 0L
-                    val info = remember(task, liveMs) { computeFolderProgress(task, liveMs) }
+                    val info = remember(task, state.taskId, state.elapsedMs, state.elapsedByDate, state.isActive, state.mode, state.pomodoroStage, todayIso) {
+                        computeFolderProgress(task, state)
+                    }
                     val accent = Color(task.colorHex)
                     val periodPct = ((info.periodElapsedMs.toFloat() / info.periodTargetMs.toFloat()) * 100f).toInt()
                     val periodReached = info.periodElapsedMs >= info.periodTargetMs
@@ -1021,14 +1036,18 @@ private fun TaskFolderDashboardScreen(
     val context = LocalContext.current
     val accent = Color(task.colorHex)
     val isThisRunning = state.taskId == task.id && (state.isActive || state.finished)
-    val liveMs = if (state.taskId == task.id && state.isActive && state.countsTowardTask) state.elapsedMs else 0L
+    val todayIso = LocalDate.now().toString()
+    val liveTodayMs = if (state.taskId == task.id && state.isActive && state.countsTowardTask) {
+        state.elapsedForDate(todayIso)
+    } else 0L
 
-    val folderInfo = remember(task, liveMs) { computeFolderProgress(task, liveMs) }
-    val stats = remember(task, liveMs) { computeDashboardStats(task, liveMs) }
+    val folderInfo = remember(task, state.taskId, state.elapsedMs, state.elapsedByDate, state.isActive, state.mode, state.pomodoroStage, todayIso) {
+        computeFolderProgress(task, state)
+    }
+    val stats = remember(task, liveTodayMs, todayIso) { computeDashboardStats(task, liveTodayMs) }
     var chartTab by rememberSaveable { mutableIntStateOf(0) } // 0: أيام, 1: أسابيع, 2: أشهر
     var confirmClearAll by remember { mutableStateOf(false) }
 
-    val todayIso = remember { LocalDate.now().toString() }
     val hasTodayLogs = remember(task.logs, todayIso) { task.logs.any { it.dateIso == todayIso } }
 
     Column(

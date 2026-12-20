@@ -220,6 +220,32 @@ class TaskWidgetProvider : AppWidgetProvider() {
             return fallback
         }
 
+        private fun computeLivePeriodElapsedMs(task: TimedTask, engineState: TimerEngine.State): Long {
+            if (engineState.taskId != task.id || !(engineState.isActive || engineState.finished) || !engineState.countsTowardTask) {
+                return 0L
+            }
+            val today = LocalDate.now()
+            val todayIso = today.toString()
+            return when (task.periodType) {
+                TaskPeriodType.DAILY, TaskPeriodType.SPECIFIC_DAYS -> engineState.elapsedForDate(todayIso)
+                TaskPeriodType.WEEKLY -> {
+                    val wf = WeekFields.of(Locale.getDefault())
+                    val startOfWeek = today.with(wf.dayOfWeek(), 1)
+                    val endOfWeek = startOfWeek.plusDays(6)
+                    engineState.elapsedForDates { d -> !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek) }
+                }
+                TaskPeriodType.CUSTOM_DAYS -> {
+                    val start = runCatching { LocalDate.parse(task.startDateIso) }.getOrNull() ?: today
+                    val span = task.customDaysCount.coerceAtLeast(1).toLong()
+                    val daysSinceStart = ChronoUnit.DAYS.between(start, today).coerceAtLeast(0L)
+                    val cycleIndex = daysSinceStart / span
+                    val windowStart = start.plusDays(cycleIndex * span)
+                    val windowEnd = windowStart.plusDays(span - 1)
+                    engineState.elapsedForDates { d -> !d.isBefore(windowStart) && !d.isAfter(windowEnd) }
+                }
+            }
+        }
+
         private fun computePeriodElapsedMs(task: TimedTask): Long {
             val today = LocalDate.now()
             val todayIso = today.toString()
@@ -307,7 +333,7 @@ class TaskWidgetProvider : AppWidgetProvider() {
                 isPomodoro && engineState.pomodoroStage == PomodoroStage.LONG_BREAK -> 0xFF3B82F6.toInt()
                 else -> accentColor
             }
-            val periodElapsedMs = computePeriodElapsedMs(task) + if (isThisTaskActive && engineState.countsTowardTask) engineState.elapsedMs else 0L
+            val periodElapsedMs = computePeriodElapsedMs(task) + computeLivePeriodElapsedMs(task, engineState)
             val targetMs = task.targetMinutesPerPeriod.coerceAtLeast(1) * 60_000L
             val progressPct = ((periodElapsedMs * 100L) / targetMs).toInt().coerceIn(0, 100)
             val isCompleted = progressPct >= 100

@@ -128,11 +128,17 @@ class AlarmService : Service() {
 
         _activeAlarm.value = alarm
         startForeground(Notifications.ID_ALARM_SERVICE, Notifications.alarmServiceNotification(this, alarm))
-        volumeHandler.postDelayed({
-            val manager = getSystemService(NotificationManager::class.java)
-            runCatching { manager?.cancel(Notifications.ID_ALARM_SERVICE) }
-        }, Notifications.DEFAULT_AUTO_DISMISS_MS)
+        if (alarm.intervalMinutes > 0) {
+            volumeHandler.postDelayed({
+                val manager = getSystemService(NotificationManager::class.java)
+                runCatching { manager?.cancel(Notifications.ID_ALARM_SERVICE) }
+            }, Notifications.DEFAULT_AUTO_DISMISS_MS)
+        }
         startRinging(alarm)
+        if (alarm.intervalMinutes == 0) {
+            wakeScreenBriefly()
+            AlarmActivity.launch(this, alarm)
+        }
         return START_NOT_STICKY
     }
 
@@ -393,6 +399,21 @@ class AlarmService : Service() {
         ).apply {
             setReferenceCounted(false)
             acquire(15 * 60 * 1000L)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreenBriefly() {
+        runCatching {
+            val powerManager = getSystemService(PowerManager::class.java) ?: return
+            if (!powerManager.isInteractive) {
+                val screenLock = powerManager.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "AlarmTimer::AlarmScreenWake"
+                )
+                screenLock.setReferenceCounted(false)
+                screenLock.acquire(10_000L)
+            }
         }
     }
 

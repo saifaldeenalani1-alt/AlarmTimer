@@ -446,10 +446,17 @@ class TimerService : Service() {
         val elapsed = state.elapsedMs
         if (elapsed < 5_000L) return
         lastRecordedTaskToken = state.startToken
+        val perDay = state.elapsedByDate.filterValues { it >= 1_000L }
         val app = application as AlarmApp
         scope.launch {
             runCatching {
-                app.repository.recordTaskSession(taskId = taskId, durationMs = elapsed)
+                if (perDay.isNotEmpty()) {
+                    perDay.forEach { (dateIso, ms) ->
+                        app.repository.recordTaskSession(taskId = taskId, durationMs = ms, dateIso = dateIso)
+                    }
+                } else {
+                    app.repository.recordTaskSession(taskId = taskId, durationMs = elapsed)
+                }
             }
         }
     }

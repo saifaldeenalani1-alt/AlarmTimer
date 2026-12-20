@@ -188,4 +188,36 @@ class TimerCollisionTest {
         )
         assertFalse(TimerEngine.state.value.countsTowardTask)
     }
+
+    @Test
+    fun taskTimerCrossingMidnightSplitsElapsedPerCalendarDay() {
+        val zone = java.time.ZoneId.of("UTC")
+        // Start at 2026-12-20T23:50:00Z (10 minutes before midnight)
+        var fakeWallMs = java.time.ZonedDateTime.of(2026, 12, 20, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
+        TimerEngine.wallClockProvider = { fakeWallMs }
+        TimerEngine.zoneProvider = { zone }
+
+        try {
+            TimerEngine.start(
+                mode = TimerMode.COUNTDOWN,
+                totalMs = 30 * 60_000L,
+                taskId = "midnight_task",
+                taskTitle = "قراءة"
+            )
+
+            // Advance 15 minutes -> crosses midnight into 2026-12-21T00:05:00Z
+            fakeClockMs += 15 * 60_000L
+            fakeWallMs += 15 * 60_000L
+            TimerEngine.tick()
+
+            val state = TimerEngine.state.value
+            assertEquals(15 * 60_000L, state.elapsedMs)
+            // 10 minutes belong to 2026-12-20, ONLY 5 minutes belong to 2026-12-21!
+            assertEquals(10 * 60_000L, state.elapsedForDate("2026-12-20"))
+            assertEquals(5 * 60_000L, state.elapsedForDate("2026-12-21"))
+        } finally {
+            TimerEngine.wallClockProvider = { System.currentTimeMillis() }
+            TimerEngine.zoneProvider = { java.time.ZoneId.systemDefault() }
+        }
+    }
 }

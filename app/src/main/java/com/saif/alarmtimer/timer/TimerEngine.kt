@@ -6,6 +6,9 @@ import com.saif.alarmtimer.data.TimerMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 object TimerEngine {
 
@@ -27,7 +30,8 @@ object TimerEngine {
         val taskId: String? = null,
         val taskTitle: String? = null,
         val taskIcon: String = "📚",
-        val taskColor: Long = 0xFF3B82F6
+        val taskColor: Long = 0xFF3B82F6,
+        val elapsedByDate: Map<String, Long> = emptyMap()
     ) {
         val remainingMs: Long get() = (totalMs - elapsedMs).coerceAtLeast(0L)
         val displayMs: Long
@@ -39,6 +43,12 @@ object TimerEngine {
         val isActive: Boolean get() = running || elapsedMs > 0L
         val countsTowardTask: Boolean
             get() = taskId != null && (mode != TimerMode.POMODORO || pomodoroStage == PomodoroStage.WORK)
+        fun elapsedForDate(dateIso: String): Long = elapsedByDate[dateIso] ?: 0L
+        fun elapsedForDates(predicate: (LocalDate) -> Boolean): Long =
+            elapsedByDate.entries.sumOf { (iso, ms) ->
+                val d = runCatching { LocalDate.parse(iso) }.getOrNull()
+                if (d != null && predicate(d)) ms else 0L
+            }
         val progress: Float
             get() = when {
                 mode == TimerMode.COUNT_UP -> 0f
@@ -52,14 +62,81 @@ object TimerEngine {
 
     private var anchorElapsed = 0L
     private var anchorRealtime = 0L
+    private var lastAttributedElapsed = 0L
+    private var lastAttributedWallMs = 0L
+    private val accumulatedByDate = LinkedHashMap<String, Long>()
 
     internal var clockProvider: () -> Long = { SystemClock.elapsedRealtime() }
     internal var tokenProvider: () -> Long = { SystemClock.elapsedRealtimeNanos() }
+    internal var wallClockProvider: () -> Long = { System.currentTimeMillis() }
+    internal var zoneProvider: () -> ZoneId = { ZoneId.systemDefault() }
+
+    private fun clearDateAttribution() {
+        lastAttributedElapsed = 0L
+        lastAttributedWallMs = wallClockProvider()
+        accumulatedByDate.clear()
+    }
+
+    private fun attributeUpTo(newElapsed: Long) {
+        val deltaMs = (newElapsed - lastAttributedElapsed).coerceAtLeast(0L)
+        val nowWall = wallClockProvider()
+        if (deltaMs > 0L) {
+            val startWall = if (lastAttributedWallMs in 1L..nowWall) lastAttributedWallMs else (nowWall - deltaMs)
+            attributeDeltaAcrossDays(
+                startWallMs = startWall,
+                endWallMs = nowWall,
+                deltaMs = deltaMs,
+                zone = zoneProvider(),
+                target = accumulatedByDate
+            )
+            lastAttributedElapsed = newElapsed
+        }
+        lastAttributedWallMs = nowWall
+    }
+
+    internal fun attributeDeltaAcrossDays(
+        startWallMs: Long,
+        endWallMs: Long,
+        deltaMs: Long,
+        zone: ZoneId,
+        target: MutableMap<String, Long>
+    ) {
+        if (deltaMs <= 0L) return
+        val startDate = Instant.ofEpochMilli(startWallMs).atZone(zone).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endWallMs).atZone(zone).toLocalDate()
+        if (startDate == endDate || endWallMs <= startWallMs) {
+            val key = endDate.toString()
+            target[key] = (target[key] ?: 0L) + deltaMs
+            return
+        }
+        val wallSpan = (endWallMs - startWallMs).coerceAtLeast(1L)
+        var cursorWall = startWallMs
+        var day = startDate
+        var remainingDelta = deltaMs
+        while (!day.isAfter(endDate) && remainingDelta > 0L) {
+            val nextMidnightWall = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val sliceEnd = minOf(endWallMs, nextMidnightWall)
+            val sliceWall = (sliceEnd - cursorWall).coerceAtLeast(0L)
+            val attributed = if (day == endDate) {
+                remainingDelta
+            } else {
+                ((deltaMs * sliceWall) / wallSpan).coerceIn(0L, remainingDelta)
+            }
+            if (attributed > 0L) {
+                val key = day.toString()
+                target[key] = (target[key] ?: 0L) + attributed
+                remainingDelta -= attributed
+            }
+            cursorWall = sliceEnd
+            day = day.plusDays(1)
+        }
+    }
 
     @Synchronized
     fun setMode(mode: TimerMode) {
         if (_state.value.running || _state.value.elapsedMs > 0L) return
         anchorElapsed = 0L
+        clearDateAttribution()
         _state.value = State(mode = mode)
     }
 
@@ -80,6 +157,7 @@ object TimerEngine {
     ) {
         anchorElapsed = 0L
         anchorRealtime = clockProvider()
+        clearDateAttribution()
         _state.value = State(
             mode = mode,
             totalMs = totalMs.coerceAtLeast(0L),
@@ -97,7 +175,8 @@ object TimerEngine {
             taskId = taskId,
             taskTitle = taskTitle,
             taskIcon = taskIcon.ifBlank { "📚" },
-            taskColor = taskColor
+            taskColor = taskColor,
+            elapsedByDate = emptyMap()
         )
     }
 
@@ -106,7 +185,12 @@ object TimerEngine {
         val current = _state.value
         if (!current.running || current.isAuto) return
         anchorElapsed = computeElapsed()
-        _state.value = current.copy(elapsedMs = anchorElapsed, running = false)
+        attributeUpTo(anchorElapsed)
+        _state.value = current.copy(
+            elapsedMs = anchorElapsed,
+            running = false,
+            elapsedByDate = accumulatedByDate.toMap()
+        )
     }
 
     @Synchronized
@@ -114,6 +198,7 @@ object TimerEngine {
         val current = _state.value
         if (current.running || current.finished || current.elapsedMs <= 0L) return
         anchorRealtime = clockProvider()
+        lastAttributedWallMs = wallClockProvider()
         _state.value = current.copy(running = true)
     }
 
@@ -130,6 +215,7 @@ object TimerEngine {
     @Synchronized
     fun reset() {
         anchorElapsed = 0L
+        clearDateAttribution()
         _state.value = _state.value.copy(
             elapsedMs = 0L,
             running = false,
@@ -137,7 +223,8 @@ object TimerEngine {
             isAlerting = false,
             alertTitle = null,
             taskId = null,
-            taskTitle = null
+            taskTitle = null,
+            elapsedByDate = emptyMap()
         )
     }
 
@@ -154,6 +241,7 @@ object TimerEngine {
     @Synchronized
     fun setPomodoroStage(stage: PomodoroStage, cycle: Int, totalMs: Long, alertEnabled: Boolean = true) {
         anchorElapsed = 0L
+        clearDateAttribution()
         _state.value = State(
             mode = TimerMode.POMODORO,
             totalMs = totalMs,
@@ -184,11 +272,13 @@ object TimerEngine {
             isAlerting = current.alertEnabled
             anchorElapsed = elapsed
         }
+        attributeUpTo(elapsed)
         _state.value = current.copy(
             elapsedMs = elapsed,
             running = running,
             finished = finished,
-            isAlerting = isAlerting
+            isAlerting = isAlerting,
+            elapsedByDate = accumulatedByDate.toMap()
         )
     }
 

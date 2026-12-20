@@ -146,10 +146,18 @@ object Notifications {
         alarm: Alarm,
         autoDismissMs: Long = DEFAULT_AUTO_DISMISS_MS
     ): Notification {
+        val activityIntent = AlarmIntents.put(Intent(context, AlarmActivity::class.java), alarm).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            )
+        }
         val contentIntent = PendingIntent.getActivity(
             context,
             alarm.id.hashCode(),
-            AlarmIntents.put(Intent(context, AlarmActivity::class.java), alarm),
+            activityIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val dismissIntent = PendingIntent.getService(
@@ -169,6 +177,7 @@ object Notifications {
         )
 
         val title = alarm.label.ifBlank { context.getString(R.string.alarm_notification_title) }
+        val isNormalAlarm = alarm.intervalMinutes == 0
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ALARM_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_alarm)
@@ -177,13 +186,15 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(true)
+            .setOngoing(isNormalAlarm)
+            .setAutoCancel(!isNormalAlarm)
             .setSilent(true)
-            .setTimeoutAfter(autoDismissMs)
             .setContentIntent(contentIntent)
             .apply {
-                if (alarm.intervalMinutes == 0) {
+                if (isNormalAlarm) {
                     setFullScreenIntent(contentIntent, true)
+                } else {
+                    setTimeoutAfter(autoDismissMs)
                 }
                 if (!alarm.mathChallenge) {
                     addAction(0, context.getString(R.string.notification_dismiss), dismissIntent)
