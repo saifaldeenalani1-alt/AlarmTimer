@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -13,9 +14,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.core.graphics.ColorUtils
+import com.saif.alarmtimer.R
 import com.saif.alarmtimer.data.OverlaySettings
 import com.saif.alarmtimer.data.PomodoroStage
 import com.saif.alarmtimer.data.TimerMode
@@ -35,7 +39,10 @@ class OverlayController(
 
     private var view: LinearLayout? = null
     private var timeView: TextView? = null
+    private var badgeIconView: ImageView? = null
     private var badgeView: TextView? = null
+    private var currentBadgeIconRes: Int = 0
+    private var currentBadgeIconColor: Int = 0
     private var params: WindowManager.LayoutParams? = null
     private var currentSettings = OverlaySettings()
     private var paused = false
@@ -80,12 +87,28 @@ class OverlayController(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(context.dp(14), context.dp(7), context.dp(14), context.dp(7))
             }
+            val iconSizePx = context.dp((settings.fontSizeSp * 0.95f).toInt().coerceAtLeast(16))
+            val badgeIcon = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(iconSizePx, iconSizePx).apply {
+                    marginEnd = context.dp(6)
+                }
+                visibility = View.GONE
+            }
+            container.addView(badgeIcon)
+            badgeIconView = badgeIcon
+
             val badge = TextView(context).apply {
-                textSize = (settings.fontSizeSp * 0.75f).coerceAtLeast(13f)
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textSize = (settings.fontSizeSp * 0.72f).coerceAtLeast(12f)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setPadding(0, 0, context.dp(6), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = context.dp(6)
+                }
                 visibility = View.GONE
             }
             container.addView(badge)
@@ -134,7 +157,10 @@ class OverlayController(
         runCatching { windowManager.removeView(current) }
         view = null
         timeView = null
+        badgeIconView = null
         badgeView = null
+        currentBadgeIconRes = 0
+        currentBadgeIconColor = 0
         params = null
         isAutoTimer = false
         isAlerting = false
@@ -144,7 +170,16 @@ class OverlayController(
 
     fun applySettings(settings: OverlaySettings) {
         currentSettings = settings
-        badgeView?.textSize = (settings.fontSizeSp * 0.75f).coerceAtLeast(13f)
+        val iconSizePx = context.dp((settings.fontSizeSp * 0.95f).toInt().coerceAtLeast(16))
+        badgeIconView?.let { iconView ->
+            val lp = iconView.layoutParams as? LinearLayout.LayoutParams
+            if (lp != null && (lp.width != iconSizePx || lp.height != iconSizePx)) {
+                lp.width = iconSizePx
+                lp.height = iconSizePx
+                iconView.layoutParams = lp
+            }
+        }
+        badgeView?.textSize = (settings.fontSizeSp * 0.72f).coerceAtLeast(12f)
         val time = timeView ?: return
         time.textSize = settings.fontSizeSp
         time.setTextColor(settings.fontColor.toInt())
@@ -163,51 +198,108 @@ class OverlayController(
         }
     }
 
+    @DrawableRes
+    private fun resolveBadgeIcon(symbol: String): Int {
+        val clean = symbol.replace("\uFE0F", "").trim()
+        return when (clean) {
+            "⚡" -> R.drawable.ic_badge_bolt
+            "🔔" -> R.drawable.ic_badge_bell
+            "⏱" -> R.drawable.ic_badge_timer
+            "🔥", "🍅" -> R.drawable.ic_badge_fire
+            "🎯" -> R.drawable.ic_badge_target
+            "⭐" -> R.drawable.ic_badge_star
+            "💬", "🗣" -> R.drawable.ic_badge_chat
+            "📱" -> R.drawable.ic_badge_phone
+            "📩" -> R.drawable.ic_badge_mail
+            "🎮" -> R.drawable.ic_badge_game
+            "🛒" -> R.drawable.ic_badge_cart
+            "🚗" -> R.drawable.ic_badge_car
+            "🍔" -> R.drawable.ic_badge_food
+            "☕" -> R.drawable.ic_badge_coffee
+            "🌴", "🌿" -> R.drawable.ic_badge_spa
+            "💊", "🧪" -> R.drawable.ic_badge_med
+            "🕌" -> R.drawable.ic_badge_mosque
+            "📚", "📖" -> R.drawable.ic_badge_book
+            "💼" -> R.drawable.ic_badge_work
+            "❤" -> R.drawable.ic_badge_heart
+            "✅" -> R.drawable.ic_badge_check
+            "💻" -> R.drawable.ic_badge_laptop
+            "🏋" -> R.drawable.ic_badge_fitness
+            "🎨" -> R.drawable.ic_badge_palette
+            "✍" -> R.drawable.ic_badge_edit
+            "🎧" -> R.drawable.ic_badge_headphones
+            "🧠" -> R.drawable.ic_badge_brain
+            "⏰" -> R.drawable.ic_stat_alarm
+            else -> R.drawable.ic_badge_timer
+        }
+    }
+
     fun render(state: TimerEngine.State) {
+        val iconView = badgeIconView
         val badge = badgeView
-        if (badge != null) {
-            val (badgeText, badgeColor, targetVis) = when {
-                state.isAlerting -> Triple("⏰", Color.WHITE, View.VISIBLE)
-                state.mode == TimerMode.POMODORO -> {
-                    val icon = when (state.pomodoroStage) {
-                        PomodoroStage.WORK -> "🍅 ${state.pomodoroCycle}"
-                        PomodoroStage.SHORT_BREAK -> "☕"
-                        PomodoroStage.LONG_BREAK -> "🌴"
-                    }
-                    val col = when (state.pomodoroStage) {
-                        PomodoroStage.WORK -> 0xFFFF5252.toInt()
-                        PomodoroStage.SHORT_BREAK -> 0xFF00E676.toInt()
-                        PomodoroStage.LONG_BREAK -> 0xFF448AFF.toInt()
-                    }
-                    Triple(icon, col, View.VISIBLE)
+        if (iconView != null && badge != null) {
+            var iconRes = 0
+            var badgeText = ""
+            var badgeColor = Color.WHITE
+
+            when {
+                state.isAlerting -> {
+                    iconRes = R.drawable.ic_stat_alarm
+                    badgeColor = Color.WHITE
                 }
-                state.isAuto -> Triple(
-                    state.autoBadgeSymbol.ifBlank { "⚡" },
-                    state.autoBadgeColor.toInt(),
-                    View.VISIBLE
-                )
-                state.taskId != null -> Triple(
-                    state.taskIcon.ifBlank { "📚" },
-                    state.taskColor.toInt(),
-                    View.VISIBLE
-                )
-                else -> Triple("", Color.WHITE, View.GONE)
+                state.mode == TimerMode.POMODORO -> {
+                    when (state.pomodoroStage) {
+                        PomodoroStage.WORK -> {
+                            iconRes = R.drawable.ic_badge_fire
+                            badgeText = "${state.pomodoroCycle}"
+                            badgeColor = 0xFFFF5252.toInt()
+                        }
+                        PomodoroStage.SHORT_BREAK -> {
+                            iconRes = R.drawable.ic_badge_coffee
+                            badgeColor = 0xFF00E676.toInt()
+                        }
+                        PomodoroStage.LONG_BREAK -> {
+                            iconRes = R.drawable.ic_badge_spa
+                            badgeColor = 0xFF448AFF.toInt()
+                        }
+                    }
+                }
+                state.isAuto -> {
+                    iconRes = resolveBadgeIcon(state.autoBadgeSymbol.ifBlank { "⚡" })
+                    badgeColor = state.autoBadgeColor.toInt()
+                }
+                state.taskId != null -> {
+                    iconRes = resolveBadgeIcon(state.taskIcon.ifBlank { "📚" })
+                    badgeColor = state.taskColor.toInt()
+                }
             }
 
+            val iconVis = if (iconRes != 0) View.VISIBLE else View.GONE
+            if (iconView.visibility != iconVis) {
+                iconView.visibility = iconVis
+            }
+            if (iconRes != 0 && (currentBadgeIconRes != iconRes || currentBadgeIconColor != badgeColor)) {
+                currentBadgeIconRes = iconRes
+                currentBadgeIconColor = badgeColor
+                iconView.setImageResource(iconRes)
+                iconView.setColorFilter(badgeColor, PorterDuff.Mode.SRC_IN)
+            }
+
+            val textVis = if (badgeText.isNotEmpty()) View.VISIBLE else View.GONE
             if (badge.text.toString() != badgeText) {
                 badge.text = badgeText
             }
             if (badge.currentTextColor != badgeColor) {
                 badge.setTextColor(badgeColor)
             }
-            if (badge.visibility != targetVis) {
-                badge.visibility = targetVis
+            if (badge.visibility != textVis) {
+                badge.visibility = textVis
             }
         }
 
         val time = timeView ?: return
         val formatted = when {
-            state.isAlerting && state.mode == TimerMode.POMODORO -> "التالي ▸"
+            state.isAlerting && state.mode == TimerMode.POMODORO -> "التالي"
             state.isAlerting -> "انتهى!"
             else -> TimeUtils.formatCompactDuration(state.displayMs)
         }
